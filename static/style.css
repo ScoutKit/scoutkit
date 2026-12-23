@@ -29,7 +29,7 @@ footer{padding:clamp(36px,5vw,64px) var(--pad) 48px;font-size:15px;background:va
 /* home */
 .hero{position:relative;overflow:hidden}.hero .pick{font-size:21px}.hero{padding-top:clamp(20px,3vw,40px)}.hero .in{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:clamp(28px,4.5vw,72px);padding:clamp(12px,2.6vw,36px) 0 0}
 .wrap{padding:0 var(--pad)}.say{padding-bottom:min(35vw,540px)}.say>p{font-size:21px;margin:18px 0 24px;max-width:27em}
-.fox{position:absolute;left:0;bottom:-1px;height:min(37vw,600px);width:auto;fill:var(--cream)}
+.fox{position:absolute;left:0;bottom:-1px;height:min(34vw,500px);width:auto;fill:var(--cream)}
 .found{background:var(--cream);color:var(--ink);padding:22px clamp(16px,2vw,28px) 26px;margin-bottom:clamp(28px,4vw,56px);align-self:start}
 .found h2{font-size:28px;line-height:1.2;letter-spacing:-.01em;font-weight:700}.found h2+p{font-size:15px;margin:3px 0 6px}.found .jobs{min-height:300px}.found .go{margin-top:24px}
 .trades,.hire,.alert{padding:var(--gap) var(--pad)}
