@@ -27,7 +27,7 @@ STALE_DAYS = 6  # longer than any holiday weekend
 STORE = 'https://apify.com/scoutkit/sam-gov-bid-matching'
 STAGE = {'Solicitation': 'Taking bids', 'Combined Synopsis/Solicitation': 'Taking bids', 'Presolicitation': 'Coming soon', 'Sources Sought': 'Looking for sellers'}
 FIRST = 'janitorial'
-PAY = ''  # the Stripe payment link; empty until Mike has made it
+PAY = 'https://buy.stripe.com/9B66oH4Aa5Dgexj52L3Ru00'  # the live Stripe payment link, $99 once
 KIT_DAYS = 7  # a day to make the kit, and time left to use it
 HIRING = ('Ramp', 'https://api.ashbyhq.com/posting-api/job-board/ramp')
 

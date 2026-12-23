@@ -104,3 +104,7 @@ def test_a_kit_is_offered_only_for_jobs_with_time_to_bid():
     job = {'url': f'https://sam.gov/workspace/contract/opp/{name}/view', 'stage': '', 'left': 9}
     assert build.kit_path(job, {}) == f'/kits/new/?job={name}' and build.kit_path(job, {name: 'x'}) == '/kits/x/'
     assert not any(build.kit_path({**job, **other}, {}) for other in ({'left': 6}, {'stage': 'Looking for sellers'}, {'url': 'https://sam.gov/'}))
+
+
+def test_the_payment_page_is_told_which_job_was_picked():
+    assert build.pay('a' * 32) == 'https://buy.stripe.com/9B66oH4Aa5Dgexj52L3Ru00?client_reference_id=' + 'a' * 32
