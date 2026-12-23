@@ -27,6 +27,8 @@ STALE_DAYS = 6  # longer than any holiday weekend
 STORE = 'https://apify.com/scoutkit/sam-gov-bid-matching'
 STAGE = {'Solicitation': 'Taking bids', 'Combined Synopsis/Solicitation': 'Taking bids', 'Presolicitation': 'Coming soon', 'Sources Sought': 'Looking for sellers'}
 FIRST = 'janitorial'
+PAY = ''  # the Stripe payment link; empty until Mike has made it
+KIT_DAYS = 7  # a day to make the kit, and time left to use it
 HIRING = ('Ramp', 'https://api.ashbyhq.com/posting-api/job-board/ramp')
 
 
@@ -69,7 +71,28 @@ def facts(rows, now):
     newest = max(row['postedOn'][:10] for row in rows)
     day = [row for row in rows if row['postedOn'][:10] == newest]
     trades = listed(latest, nice, now)
+    ready = {notice(kit['url']): kit['slug'] for kit in open_kits(now)}
+    for job in (job for jobs in trades.values() for job in jobs):
+        job['kit'] = kit_path(job, ready)
     return {'day': date.fromisoformat(newest), 'posted': len(day), 'open': len(open_rows), 'buyers': Counter(nice(row['department']) for row in day).most_common(5), 'odd': odd_ones(open_rows), 'trades': trades, 'sold': sold(rows, nice, f'{now.year - 2}{now:-%m-%d}', f'{now:%Y-%m-%d}')}
+
+
+def notice(url):
+    found = re.search(r'/opp/([0-9a-f]{32})/', url or '')
+    return found[1] if found else ''
+
+
+def kit_path(job, ready):
+    """Where to get a kit for this job: its own page when made already, or an order page. Empty when there is no time, or nothing to bid on yet."""
+    name = notice(job['url'])
+    if name in ready:
+        return f'/kits/{ready[name]}/'
+    return f'/kits/new/?job={name}' if name and not job['stage'] and job['left'] >= KIT_DAYS else ''
+
+
+def pay(name):
+    """The payment page, told which job it is for."""
+    return f'{PAY}?client_reference_id={name}' if PAY else '#order'
 
 
 def link(url):
@@ -95,7 +118,7 @@ def page(data):
 
 def job_item(job):
     meta = ', '.join(filter(None, [job['stage'], job['agency'], job['state'], job['reserved'] and f"for {job['reserved']} only"]))
-    return f"""<li data-state="{job['state']}"><a href="{link(job['url'])}"><span class="left{' soon' if job['left'] < 5 else ''}">{job['left']}<small>{'day' if job['left'] == 1 else 'days'} left</small></span><span><b>{escape(job['title'])}</b><span class="meta">{escape(meta)}</span></span></a></li>"""
+    return f"""<li data-state="{job['state']}"><a href="{link(job['url'])}"><span class="left{' soon' if job['left'] < 5 else ''}">{job['left']}<small>{'day' if job['left'] == 1 else 'days'} left</small></span><span><b>{escape(job['title'])}</b><span class="meta">{escape(meta)}</span></span></a>{f'<a class="kitlink" href="{job["kit"]}">Get the Bid Kit</a>' if job.get('kit') else ''}</li>"""
 
 
 def deal_item(deal):
@@ -160,7 +183,7 @@ def open_kits(now):
 
 def kit_items(kits):
     items = ''.join(f"<li><a href=\"/kits/{kit['slug']}/\"><span>{escape(kit['trade'])}</span><b>{escape(kit['title'])}</b><span>{escape(kit['place'])}. Bids due {datetime.fromisoformat(kit['due']):%B} {datetime.fromisoformat(kit['due']).day}.</span></a></li>" for kit in kits)
-    return items or '<li><p>New kits are being made. Email us the job you want to bid on.</p></li>'
+    return items or '<li><p>Pick any open job and we make its kit.</p></li>'
 
 
 def kit_page(kit):
@@ -170,7 +193,7 @@ def kit_page(kit):
         inside.insert(3, f"{kit['questions']} questions to ask the government about its paperwork" if kit['questions'] > 1 else 'A question to ask the government about its paperwork')
     yes_no = '<div class="yn"><button type="button" data-a="yes" aria-pressed="false">Yes</button><button type="button" data-a="no" aria-pressed="false">No</button></div>'
     body = fill({
-        'title': e(kit['title']), 'where': e(f"{kit['place']}. {kit['agency']}, number {kit['number']}"), 'url': link(kit['url']), 'count': str(len(kit['musts'])),
+        'title': e(kit['title']), 'where': e(f"{kit['place']}. {kit['agency']}, number {kit['number']}"), 'url': link(kit['url']), 'pay': pay(notice(kit['url'])), 'count': str(len(kit['musts'])),
         'facts': ''.join(f'<div><dt>{e(name)}</dt><dd>{e(value)}</dd></div>' for name, value in kit['facts']),
         'musts': ''.join(f'<li><div><h3>{e(ask)}</h3><p>{e(why)}</p></div>{yes_no}</li>' for ask, why in kit['musts']),
         'short': ''.join(f'<p>{e(line)}</p>' for line in kit['short']),
@@ -185,9 +208,9 @@ def home(data, kits=()):
     every = [job for found in data['trades'].values() for job in found]
     body = fill({
         'tradeOptions': ''.join(f'<option value="{slug}"{" selected" if slug == FIRST else ""}>{label}</option>' for slug, label, *_ in TRADES), 'stateOptions': state_options(every), 'first': FIRST,
-        'firstCount': f'{name}: {len(jobs)} open', 'firstJobs': ''.join(map(job_item, jobs[:6])), 'half': past['half'], 'deals': ''.join(map(deal_item, data['sold'][FIRST][:4])), 'kits': kit_items(kits[:4]),
+        'firstCount': f'{name}: {len(jobs)} open', 'firstJobs': ''.join(map(job_item, sorted(jobs, key=lambda job: not job['kit'])[:6])), 'half': past['half'], 'deals': ''.join(map(deal_item, data['sold'][FIRST][:4])), 'kits': kit_items(kits[:4]),
     }, HERE / 'home.html')
-    return layout('ScoutKit: win government work', 'ScoutKit helps small contractors choose the right government jobs to bid on, with past prices and winners.', '', body)
+    return layout('ScoutKit: win government work', 'Pick an open government job. We read the paperwork and tell you how to bid.', '', body)
 
 
 def trade_page(data, slug, name, search):
@@ -247,7 +270,8 @@ def pages(data, hired, kits=()):
     hire = f'<p style="margin:0 0 14px"><b>{HIRING[0]}, today:</b> {hired[0]} open jobs</p>{team_bars(hired)}' if hired else ''
     made['tools/'] = layout('ScoutKit scouts', 'What each scout looks for, and real examples of what it finds.', 'tools/', fill({'jobs': ''.join(map(job_item, data['trades'][FIRST][:4])), 'hire': hire, 'finds': shopping(data)}, HERE / 'tools.html'), '/tools/')
     made['pricing/'] = layout('ScoutKit pricing', 'A Bid Kit is $99 for one job. Browsing open contracts is free.', 'pricing/', (HERE / 'pricing.html').read_text(), '/pricing/')
-    made['kits/'] = layout('Bid Kits for government jobs', 'All the paperwork for one government job, read and explained. Check for free if you can win it.', 'kits/', fill({'kits': kit_items(kits)}, HERE / 'kits.html'), '/kits/')
+    made['kits/'] = layout('Bid Kits for government jobs', 'Pick any open government job. We read the paperwork and send you a kit that tells you how to bid.', 'kits/', fill({'kits': kit_items(kits)}, HERE / 'kits.html'), '/kits/')
+    made['kits/new/'] = layout('Get a Bid Kit', 'Order a Bid Kit for one government job.', 'kits/new/', fill({'pay': PAY}, HERE / 'order.html'), '/kits/')
     for kit in kits:
         made[f"kits/{kit['slug']}/"] = kit_page(kit)
     made['policies/'] = layout('Refunds and privacy', 'What you get, how refunds work, and what ScoutKit keeps about you.', 'policies/', (HERE / 'policies.html').read_text())

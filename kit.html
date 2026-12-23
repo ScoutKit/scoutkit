@@ -1,6 +1,6 @@
 <div class="blue"><div class="top"><div class="in"><p class="crumb"><a href="/kits/">All Bid Kits</a></p><h1>{{title}}</h1><p>{{where}}. <a href="{{url}}">Open the notice</a></p><dl class="facts">{{facts}}</dl></div></div></div>
 <main id="main" class="kit"><div class="in"><section><h2>The job in short</h2><div class="short">{{short}}</div><h2 id="check">Can you win this?</h2><ul class="musts">{{musts}}</ul><p id="verdict" role="status">Answer {{count}} questions to find out.</p></section>
-<aside class="buy" id="order-box"><h2>The full kit</h2><p><strong>$99</strong> once</p><a class="go" href="#order">Get this kit</a><ul>{{inside}}</ul><p class="small">Sent by email within one business day. Full refund if you ask within 14 days.</p></aside></div></main>
+<aside class="buy" id="order-box"><h2>The full kit</h2><p><strong>$99</strong> once</p><a class="go" href="{{pay}}">Get this kit</a><ul>{{inside}}</ul><p class="small">Sent by email within one business day. Full refund if you ask within 14 days.</p></aside></div></main>
 <script>
 {const said=new Map(),verdict=document.getElementById('verdict'),list=document.querySelector('.musts');
 list.addEventListener('click',event=>{const button=event.target.closest('button');if(!button)return;const item=button.closest('li');said.set(item,button.dataset.a);for(const other of item.querySelectorAll('button'))other.setAttribute('aria-pressed',other===button);

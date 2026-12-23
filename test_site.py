@@ -97,3 +97,10 @@ def test_a_kit_disappears_before_its_job_closes_and_its_text_is_safe(tmp_path, m
     assert [found['slug'] for found in kits] == ['b']
     html = build.kit_page(kits[0])
     assert '<b>Mop' not in html and 'javascript:' not in html and '{{' not in html
+
+
+def test_a_kit_is_offered_only_for_jobs_with_time_to_bid():
+    name = 'a' * 32
+    job = {'url': f'https://sam.gov/workspace/contract/opp/{name}/view', 'stage': '', 'left': 9}
+    assert build.kit_path(job, {}) == f'/kits/new/?job={name}' and build.kit_path(job, {name: 'x'}) == '/kits/x/'
+    assert not any(build.kit_path({**job, **other}, {}) for other in ({'left': 6}, {'stage': 'Looking for sellers'}, {'url': 'https://sam.gov/'}))

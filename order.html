@@ -1,0 +1,12 @@
+<div class="blue"><div class="top"><div class="in"><p class="crumb"><a href="/contracts/">All open contracts</a></p><h1 id="job">Get a Bid Kit</h1><p id="about">Finding your job.</p></div></div></div>
+<main id="main" class="order"><div class="in"><div class="buy" id="box" hidden><h2>Your Bid Kit</h2><p><strong>$99</strong> once</p><a class="go" id="pay" href="#order">Get this kit</a><ul><li>If your company can win it</li><li>What to send, and when</li><li>The lowest pay allowed, and a price builder</li><li>Your letters, started for you</li></ul><p class="small">Sent by email within one business day. If we can't make it, you get all your money back. You can also ask for a refund within 14 days.</p><p class="small"><a href="/kits/">See which kits are ready now</a></p></div><a class="go" id="other" href="/contracts/" hidden>Pick another job</a></div></main>
+<script>
+{const PAY='{{pay}}',at=id=>document.getElementById(id),name=new URLSearchParams(location.search).get('job')||'';
+const missing=text=>{at('about').textContent=text;at('other').hidden=false};
+fetch('/contracts.json').then(answer=>{if(!answer.ok)throw new Error(answer.status);return answer.json()}).then(trades=>{
+const job=/^[0-9a-f]{32}$/.test(name)&&Object.values(trades).flat().find(one=>(one.kit||'').endsWith(name)&&new Date(one.due)-Date.now()>5*864e5);
+if(!job)return missing("We can't make a kit for this job. It may be closed, or closing too soon.");
+at('job').textContent=job.title;const due=new Date(job.due),link=document.createElement('a');link.href=job.url;link.textContent='Open the notice';
+at('about').replaceChildren([job.agency,`bids due ${due.toLocaleDateString('en-US',{month:'long',day:'numeric',timeZone:'America/New_York'})}`].filter(Boolean).join(', ')+'. ',link);
+if(PAY)at('pay').href=`${PAY}?client_reference_id=${name}`;at('box').hidden=false}).catch(()=>missing("The job didn't load. Please try again."))}
+</script>
