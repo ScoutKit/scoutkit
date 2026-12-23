@@ -47,11 +47,11 @@ const say=text=>{said.textContent=text;clearTimeout(timer);timer=setTimeout(()=>
 const wrap=(c,text,width)=>{const lines=[];let line='';for(const word of text.split(/\s+/)){if(line&&c.measureText(line+' '+word).width>width){lines.push(line);line=word}else line=line?line+' '+word:word}return[...lines,line]};
 // The picture people pass on: 1200 by 630, the size social sites show.
 const picture=async card=>{await document.fonts.ready;const v=document.createElement('canvas');v.width=1200;v.height=630;const c=v.getContext('2d');
-c.fillStyle='#d81e1e';c.fillRect(0,0,1200,630);c.fillStyle='#fffdf7';c.fillRect(60,130,1080,400);
-c.fillStyle='#fff';c.font='900 44px Rubik,Arial';c.fillText('The US government is shopping for:',60,90);
-c.fillStyle='#1c1211';const text=q=>card.querySelector(q).textContent;let size=130;do{c.font=`900 ${size}px Rubik,Arial`;size-=6}while(c.measureText(text('h3')).width>980);c.fillText(text('h3'),110,280);
+c.fillStyle='#051dda';c.fillRect(0,0,1200,630);c.fillStyle='#fffdf7';c.fillRect(60,130,1080,400);
+c.fillStyle='#fff';c.font='700 44px Rubik,Arial';c.fillText('The US government is shopping for:',60,90);
+c.fillStyle='#0b1033';const text=q=>card.querySelector(q).textContent;let size=130;do{c.font=`700 ${size}px Rubik,Arial`;size-=6}while(c.measureText(text('h3')).width>980);c.fillText(text('h3'),110,280);
 c.font='400 32px Rubik,Arial';let lines=wrap(c,text('.title'),980);if(lines.length>3)lines=[...lines.slice(0,2),lines[2]+' ...'];lines.forEach((line,i)=>c.fillText(line,110,345+i*42));
-c.font='600 28px Rubik,Arial';c.fillText(text('.title + p'),110,495);c.fillStyle='#ffd62e';c.font='600 30px Rubik,Arial';c.fillText('A real public notice. More at scoutkit.tools',60,585);
+c.font='600 28px Rubik,Arial';c.fillText(text('.title + p'),110,495);c.fillStyle='#fff';c.font='600 30px Rubik,Arial';c.fillText('A real public notice. More at scoutkit.tools',60,585);
 return new Promise(done=>v.toBlob(done,'image/png'))};
 document.addEventListener('click',async event=>{const button=event.target.closest('button[data-i]');if(!button)return;const card=button.closest('article');
 const file=new File([await picture(card)],'government-shopping.png',{type:'image/png'});const url=location.href.split('#')[0]+'#'+card.id;
