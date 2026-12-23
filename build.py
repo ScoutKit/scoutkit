@@ -16,7 +16,10 @@ from pathlib import Path
 from awards import money, sold
 from odd import odd_ones
 from reader import URL, current, days_left, notices
-from scouts import GOALS, KINDS, SCOUTS, TRADE_PICKS
+from marks import mark
+from scouts import SCOUTS
+
+FIRST_PICKS = ('bids', 'prices')
 from trades import STATES, TRADES, listed
 
 HERE = Path(__file__).resolve().parent
@@ -137,42 +140,17 @@ def trade_links(found):
     return ''.join(f'<li><a href="/contracts/{slug}/">{name} <b>{len(found[slug])}</b></a></li>' for slug, name, *_ in TRADES)
 
 
-def examples(data):
-    """One recent small job from each of a few trades people recognise."""
-    picked = []
-    for slug in ('janitorial', 'landscaping', 'hvac-plumbing', 'roofing', 'construction', 'electrical'):
-        deal = next((deal for deal in data['sold'][slug] if deal['winner'] and 5000 <= deal['amount'] <= 2_000_000 and len(deal['title']) < 75), None)
-        if deal:
-            picked.append(deal)
-    return picked[:4]
-
-
 def scout_list():
-    groups = []
-    for goal, title in GOALS:
-        rows = ''.join(f'''<label class="scout{'' if price else ' later'}"><input type="checkbox" name="{slug}" data-price="{price or 0}"{' checked' if slug in TRADE_PICKS.split() else ''}><span><b>{name}</b><span>{what}</span></span><strong>{f'${price}' if price else 'Coming soon'}</strong></label>''' for slug, name, of, what, price in SCOUTS if of == goal)
-        groups.append(f'<fieldset><legend>{title}</legend>{rows}</fieldset>')
-    return ''.join(groups)
+    return ''.join(f'''<li><label class="scout"><input type="checkbox" name="{slug}" data-price="{price or 0}" data-who="{who}"{' checked' if slug in FIRST_PICKS else ''}>{mark(slug)}<b>{name}</b><span>{what}</span><strong>{f'${price} a month' if price else 'Coming soon'}</strong></label></li>''' for slug, name, what, who, price in SCOUTS)
 
 
 def price_list():
-    ready = ''.join(f'<li><div><h2>{name}</h2></div><div><p>{what}</p></div><strong>${price}<small> a month</small></strong></li>' for _, name, _, what, price in SCOUTS if price)
-    return ready, ''.join(f'<li><b>{name}.</b> {what}</li>' for _, name, _, what, price in SCOUTS if not price)
+    ready = ''.join(f'<li><div><h2>{name}</h2></div><div><p>{what}</p></div><strong>${price}<small> a month</small></strong></li>' for _, name, what, _, price in SCOUTS if price)
+    return ready, ''.join(f'<li><b>{name}.</b> {what}</li>' for _, name, what, _, price in SCOUTS if not price)
 
 
-def home(data, hired):
-    found, first = data['trades'], data['trades'][FIRST]
-    title = f'{HIRING[0]} has {hired[0]} open jobs. {hired[1][0][1]} are in {hired[1][0][0].lower()}.' if hired else 'See who your competitors are hiring'
-    body = fill({
-        'scouts': scout_list(), 'kindOptions': ''.join(f'<option value="{slug}" data-trade="{trade}" data-picks="{picks}">{name}</option>' for slug, name, trade, picks in KINDS),
-        'firstDeals': ''.join(map(deal_item, data['sold'][FIRST][:2])), 'hireCount': f'{HIRING[0]} has {hired[0]} open jobs' if hired else 'Jobs by team',
-        'templates': ''.join(f'<template data-deals="{slug}">{"".join(map(deal_item, data["sold"][slug][:2]))}</template>' for slug, *_ in TRADES),
-        'first': FIRST, 'total': f'{sum(map(len, found.values())):,}', 'firstCount': f'Janitorial: {len(first)} open', 'firstJobs': ''.join(map(job_item, first[:3])),
-        'tradeOptions': ''.join(f'<option value="{slug}"{" selected" if slug == FIRST else ""}>{name}</option>' for slug, name, *_ in TRADES if found[slug]),
-        'stateOptions': state_options([job for jobs in found.values() for job in jobs]), 'trades': trade_links(found), 'deals': ''.join(map(deal_item, examples(data))),
-        'hireTitle': escape(title), 'hireTeams': team_bars(hired), 'finds': shopping(data),
-    }, HERE / 'home.html')
-    return layout('ScoutKit: choose your scouts', 'Pick what your business is looking for: contracts, customers, funding or news about rivals. We check every day and email you what is new.', '', body)
+def home():
+    return layout('ScoutKit: tell us what to watch', 'ScoutKit checks public records every day for the topics you choose, and gives you one short list with the most important thing first.', '', fill({'scouts': scout_list()}, HERE / 'home.html'))
 
 
 def trade_page(data, slug, name, search):
@@ -224,7 +202,7 @@ def contracts_page(data, places):
 def pages(data, hired):
     """Every page of the site by its address."""
     places = {code: jobs for code, jobs in by_state(data).items() if len(jobs) > 2}
-    made = {'': home(data, hired), 'contracts/': contracts_page(data, places), 'government/': page(data)}
+    made = {'': home(), 'contracts/': contracts_page(data, places), 'government/': page(data)}
     for slug, name, _, search in TRADES:
         made[f'contracts/{slug}/'] = trade_page(data, slug, name, search)
     for code, jobs in places.items():

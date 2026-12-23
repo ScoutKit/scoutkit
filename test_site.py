@@ -49,9 +49,9 @@ def test_trades_hold_open_notices_once_and_soonest_first():
 def test_every_page_escapes_what_agencies_wrote():
     data = build.facts([row('Harp <img src=x>', naics='561720', setAside='8(a) Set-Aside')], NOW)
     hired = (3, [('<b>Sales', 2), ('A', 1)])
-    for html in [*build.pages(data, hired).values(), build.home(data, None)]:
-        assert '<img' not in html and '<b>Sales' not in html and not re.search(r'\{\{', html)
-    assert 'for 8(a) firms only' in build.home(data, None)
+    for html in build.pages(data, hired).values():
+        assert '<img src=x' not in html and '<b>Sales' not in html and not re.search(r'\{\{', html)
+    assert 'for 8(a) firms only' in build.pages(data, None)['contracts/janitorial/']
 
 
 def test_state_comes_from_the_zip_when_missing():
@@ -81,5 +81,5 @@ def test_internal_links_lead_somewhere():
 
 
 def test_only_working_scouts_have_a_price():
-    html = build.home(build.facts([row(f'Job {n}', naics='561720') for n in range(4)], NOW), None)
-    assert html.count('Coming soon') == sum(price is None for *_, price in build.SCOUTS) and '<strong>$49</strong>' in html
+    html = build.home()
+    assert html.count('<strong>Coming soon') == sum(price is None for *_, price in build.SCOUTS) and '<strong>$49 a month</strong>' in html
