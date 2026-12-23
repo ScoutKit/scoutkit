@@ -17,8 +17,6 @@ from pathlib import Path
 from awards import money, sold
 from odd import odd_ones
 from reader import URL, current, days_left, notices
-from marks import mark
-from scouts import SCOUTS
 
 from trades import STATES, TRADES, listed
 
@@ -139,10 +137,6 @@ def trade_links(found):
     return ''.join(f'<li><a href="/contracts/{slug}/">{name} <b>{len(found[slug])}</b></a></li>' for slug, name, *_ in TRADES)
 
 
-def coming():
-    return ''.join(f'<li>{mark(slug)}<b>{name}</b></li>' for slug, name, _, _, price in SCOUTS if not price)
-
-
 def won_by(deal):
     return ', '.join(filter(None, [deal['winner'], deal['agency'], STATES.get(deal['state']), f"{date.fromisoformat(deal['on']):%B %Y}"]))
 
@@ -158,18 +152,40 @@ def past_prices(data):
     return made
 
 
-def price_list():
-    ready = ''.join(f'<li><div><h2>{name}</h2></div><div><p>{what}</p></div><strong>${price}<small> a month</small></strong></li>' for _, name, what, _, price in SCOUTS if price)
-    return ready, ''.join(f'<li><b>{name}.</b> {what}</li>' for _, name, what, _, price in SCOUTS if not price)
+def open_kits(now):
+    """Jobs with a Bid Kit that a buyer still has time for: two days or more, soonest first."""
+    kits = json.loads((HERE / 'kits.json').read_text())
+    return sorted((kit for kit in kits if datetime.fromisoformat(kit['due']) - now > timedelta(days=2)), key=lambda kit: kit['due'])
 
 
-def home(data):
+def kit_items(kits):
+    items = ''.join(f"<li><a href=\"/kits/{kit['slug']}/\"><span>{escape(kit['trade'])}</span><b>{escape(kit['title'])}</b><span>{escape(kit['place'])}. Bids due {datetime.fromisoformat(kit['due']):%B} {datetime.fromisoformat(kit['due']).day}.</span></a></li>" for kit in kits)
+    return items or '<li><p>New kits are being made. Email us the job you want to bid on.</p></li>'
+
+
+def kit_page(kit):
+    e = escape
+    inside = ['A checklist of everything to send back', 'Every date, ready for your calendar', 'The lowest pay allowed, and a price builder that shows where you would lose money', 'Letters and forms, started for you', 'Messages to find a subcontractor, or to become one', 'Easy ways to lose money on this job']
+    if kit['questions']:
+        inside.insert(3, f"{kit['questions']} questions to ask the government about its paperwork" if kit['questions'] > 1 else 'A question to ask the government about its paperwork')
+    yes_no = '<div class="yn"><button type="button" data-a="yes" aria-pressed="false">Yes</button><button type="button" data-a="no" aria-pressed="false">No</button></div>'
+    body = fill({
+        'title': e(kit['title']), 'where': e(f"{kit['place']}. {kit['agency']}, number {kit['number']}"), 'url': link(kit['url']), 'count': str(len(kit['musts'])),
+        'facts': ''.join(f'<div><dt>{e(name)}</dt><dd>{e(value)}</dd></div>' for name, value in kit['facts']),
+        'musts': ''.join(f'<li><div><h3>{e(ask)}</h3><p>{e(why)}</p></div>{yes_no}</li>' for ask, why in kit['musts']),
+        'short': ''.join(f'<p>{e(line)}</p>' for line in kit['short']),
+        'inside': ''.join(f'<li>{e(item)}</li>' for item in inside),
+    }, HERE / 'kit.html')
+    return layout(f"{kit['title']}: can you win it?", f"Check for free if your company can bid on this government job in {kit['place']}.", f"kits/{kit['slug']}/", body, '/kits/')
+
+
+def home(data, kits=()):
     jobs, past = data['trades'][FIRST], past_prices(data)[FIRST]
     name = next(label for slug, label, *_ in TRADES if slug == FIRST)
     every = [job for found in data['trades'].values() for job in found]
     body = fill({
         'tradeOptions': ''.join(f'<option value="{slug}"{" selected" if slug == FIRST else ""}>{label}</option>' for slug, label, *_ in TRADES), 'stateOptions': state_options(every), 'first': FIRST,
-        'firstCount': f'{name}: {len(jobs)} open', 'firstJobs': ''.join(map(job_item, jobs[:6])), 'half': past['half'], 'deals': ''.join(map(deal_item, data['sold'][FIRST][:4])), 'later': coming(),
+        'firstCount': f'{name}: {len(jobs)} open', 'firstJobs': ''.join(map(job_item, jobs[:6])), 'half': past['half'], 'deals': ''.join(map(deal_item, data['sold'][FIRST][:4])), 'kits': kit_items(kits[:4]),
     }, HERE / 'home.html')
     return layout('ScoutKit: win government work', 'ScoutKit helps small contractors choose the right government jobs to bid on, with past prices and winners.', '', body)
 
@@ -220,19 +236,21 @@ def contracts_page(data, places):
     return layout('Open government contracts by trade and state', f'{total:,} federal contracts open right now, by trade and by state, with deadlines and links. Free, updated every day.', 'contracts/', body, '/contracts/')
 
 
-def pages(data, hired):
+def pages(data, hired, kits=()):
     """Every page of the site by its address."""
     places = {code: jobs for code, jobs in by_state(data).items() if len(jobs) > 2}
-    made = {'': home(data), 'contracts/': contracts_page(data, places), 'government/': page(data)}
+    made = {'': home(data, kits), 'contracts/': contracts_page(data, places), 'government/': page(data)}
     for slug, name, _, search in TRADES:
         made[f'contracts/{slug}/'] = trade_page(data, slug, name, search)
     for code, jobs in places.items():
         made[state_path(code)] = state_page(data, code, jobs, places)
     hire = f'<p style="margin:0 0 14px"><b>{HIRING[0]}, today:</b> {hired[0]} open jobs</p>{team_bars(hired)}' if hired else ''
     made['tools/'] = layout('ScoutKit scouts', 'What each scout looks for, and real examples of what it finds.', 'tools/', fill({'jobs': ''.join(map(job_item, data['trades'][FIRST][:4])), 'hire': hire, 'finds': shopping(data)}, HERE / 'tools.html'), '/tools/')
-    ready, later = price_list()
-    made['pricing/'] = layout('ScoutKit pricing', 'One plan for small contractors, $49 a month. Browsing open contracts is free.', 'pricing/', fill({'ready': ready, 'later': later}, HERE / 'pricing.html'), '/pricing/')
-    made['policies/'] = layout('Refunds, cancelling and privacy', 'How to cancel, how refunds work, and what ScoutKit keeps about you.', 'policies/', (HERE / 'policies.html').read_text())
+    made['pricing/'] = layout('ScoutKit pricing', 'A Bid Kit is $99 for one job. Browsing open contracts is free.', 'pricing/', (HERE / 'pricing.html').read_text(), '/pricing/')
+    made['kits/'] = layout('Bid Kits for government jobs', 'All the paperwork for one government job, read and explained. Check for free if you can win it.', 'kits/', fill({'kits': kit_items(kits)}, HERE / 'kits.html'), '/kits/')
+    for kit in kits:
+        made[f"kits/{kit['slug']}/"] = kit_page(kit)
+    made['policies/'] = layout('Refunds and privacy', 'What you get, how refunds work, and what ScoutKit keeps about you.', 'policies/', (HERE / 'policies.html').read_text())
     made['about/'] = layout('About ScoutKit', 'What ScoutKit is, where its information comes from, and what it leaves out.', 'about/', (HERE / 'about.html').read_text(), '/about/')
     return made
 
@@ -246,7 +264,7 @@ def main():
     hired = hiring()
     out = HERE / 'out'
     shutil.copytree(HERE / 'static', out, dirs_exist_ok=True)
-    made = pages(data, hired)
+    made = pages(data, hired, open_kits(now))
     for path, html in made.items():
         (out / path).mkdir(parents=True, exist_ok=True)
         (out / path / 'index.html').write_text(html)

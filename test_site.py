@@ -80,13 +80,20 @@ def test_internal_links_lead_somewhere():
     assert links <= set(made), links - set(made)
 
 
-def test_only_working_scouts_have_a_price():
-    html = build.home(build.facts([row('Mop', naics='561720')], NOW))
-    assert html.count('<li><svg class="mark"') == sum(price is None for *_, price in build.SCOUTS) and '<strong>$49</strong>' in html
-
-
 def test_past_prices_say_when_there_are_too_few():
     award = {'type': 'Award Notice', 'naics': '561720', 'awardedOn': '2026-12-01'}
     few, many = ([row(f'Job {n}', amount=str(1000 * n), **award) for n in range(1, size)] for size in (3, 7))
     assert 'only a few' in build.past_prices(build.facts(few, NOW))['janitorial']['half']
     assert 'less than $3,500' in build.past_prices(build.facts(many, NOW))['janitorial']['half']
+
+
+def test_a_kit_disappears_before_its_job_closes_and_its_text_is_safe(tmp_path, monkeypatch):
+    kit = {'slug': 'a', 'trade': 'Cleaning', 'title': '<b>Mop</b>', 'place': 'Reno', 'agency': 'VA', 'number': '1', 'url': 'javascript:x', 'facts': [], 'short': ['Hi'], 'musts': [['Ready?', 'Yes']], 'questions': 2}
+    soon, later = (NOW + build.timedelta(days=days) for days in (1, 9))
+    (tmp_path / 'kits.json').write_text(build.json.dumps([{**kit, 'due': soon.isoformat()}, {**kit, 'slug': 'b', 'due': later.isoformat()}]))
+    monkeypatch.setattr(build, 'HERE', tmp_path)
+    kits = build.open_kits(NOW)
+    monkeypatch.undo()
+    assert [found['slug'] for found in kits] == ['b']
+    html = build.kit_page(kits[0])
+    assert '<b>Mop' not in html and 'javascript:' not in html and '{{' not in html
