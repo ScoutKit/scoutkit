@@ -1,0 +1,11 @@
+<div class="blue"><div class="top"><div class="in"><p class="crumb"><a href="/contracts/">All trades and states</a></p><h1>{{heading}}</h1><p>{{summary}}</p>
+{{filter}}</div></div></div>
+<main class="list" id="main"><div class="in"><section aria-live="polite"><p id="note">Closing soonest first. Every notice posted up to {{day}}.</p><ul class="jobs" id="jobs">{{jobs}}</ul></section>
+<aside class="side"><h2>Get new ones every morning</h2><p>Let the alert tool read SAM.gov overnight and score each notice for your business.</p><a class="go" href="{{search}}">Set up my alerts</a><p class="small">About $2 a month for five matches a day.</p></aside></div></main>
+{{sold}}<section class="more"><div class="in"><h2>{{othersTitle}}</h2><ul>{{others}}</ul></div></section>
+<script>
+{const state=document.getElementById('state')||document.createElement('select'),items=[...document.querySelectorAll('#jobs li')],note=document.getElementById('note'),usual=note.textContent;
+const show=()=>{let n=0;for(const item of items){const on=!state.value||item.dataset.state===state.value;item.hidden=!on;n+=on}const blank=items.filter(item=>!item.dataset.state).length;
+note.textContent=state.value?`${n} in ${state.selectedOptions[0].textContent}. ${blank} more don't say where the work is.`:usual};
+const asked=new URLSearchParams(location.search).get('state');if(asked)state.value=asked;if(!state.value)state.value='';show();state.addEventListener('change',show)}
+</script>

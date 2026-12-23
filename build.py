@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime, timedelta
 from html import escape
 from pathlib import Path
 
+from awards import money, sold
 from odd import odd_ones
 from reader import URL, current, days_left, notices
 from trades import STATES, TRADES, listed
@@ -66,7 +67,7 @@ def facts(rows, now):
     newest = max(row['postedOn'][:10] for row in rows)
     day = [row for row in rows if row['postedOn'][:10] == newest]
     trades = listed(latest, nice, now)
-    return {'day': date.fromisoformat(newest), 'posted': len(day), 'open': len(open_rows), 'buyers': Counter(nice(row['department']) for row in day).most_common(5), 'odd': odd_ones(open_rows), 'trades': trades}
+    return {'day': date.fromisoformat(newest), 'posted': len(day), 'open': len(open_rows), 'buyers': Counter(nice(row['department']) for row in day).most_common(5), 'odd': odd_ones(open_rows), 'trades': trades, 'sold': sold(rows, nice, f'{now.year - 2}{now:-%m-%d}', f'{now:%Y-%m-%d}')}
 
 
 def link(url):
@@ -86,13 +87,18 @@ def page(data):
     buyers = ''.join(f'<li><span>{escape(name)}</span><b>{count:,}</b><i style="width:{100 * count / top:.1f}%"></i></li>' for name, count in data['buyers'])
     most = sorted(((len(data['trades'][slug]), name, slug) for slug, name, *_ in TRADES), reverse=True)[:6]
     trades = ''.join(f'<li><a href="/contracts/{slug}/"><b>{count}</b> {name}</a></li>' for count, name, slug in most)
-    values = {'site': SITE, 'day': day, 'short': f"{data['day']:%b} {data['day'].day}", 'posted': f"{data['posted']:,}", 'open': f"{data['open']:,}", 'receipt': receipt, 'cards': cards, 'buyers': buyers, 'trades': trades, 'store': STORE, 'days': str(DAYS)}
+    values = {'site': SITE, 'nav': (HERE / 'nav.html').read_text(), 'day': day, 'short': f"{data['day']:%b} {data['day'].day}", 'posted': f"{data['posted']:,}", 'open': f"{data['open']:,}", 'receipt': receipt, 'cards': cards, 'buyers': buyers, 'trades': trades, 'store': STORE, 'days': str(DAYS)}
     return fill(values, HERE / 'government.html')
 
 
 def job_item(job):
     meta = ', '.join(filter(None, [job['stage'], job['agency'], job['state'], job['reserved'] and f"for {job['reserved']} only"]))
     return f"""<li data-state="{job['state']}"><a href="{link(job['url'])}"><span class="left{' soon' if job['left'] < 5 else ''}">{job['left']}<small>{'day' if job['left'] == 1 else 'days'} left</small></span><span><b>{escape(job['title'])}</b><span class="meta">{escape(meta)}</span></span></a></li>"""
+
+
+def deal_item(deal):
+    won = ', '.join(filter(None, [deal['winner'], deal['agency'], STATES.get(deal['state']), f"{date.fromisoformat(deal['on']):%B %Y}"]))
+    return f"""<li><a href="{link(deal['url'])}"><b>{escape(deal['title'])}</b><strong>{money(deal['amount'])}</strong><span>{escape(won)}</span></a></li>"""
 
 
 def state_options(jobs):
@@ -111,30 +117,106 @@ def hiring():
     return (len(jobs), teams) if len(teams) > 2 else None
 
 
+def layout(title, description, path, body, here='', kind=''):
+    nav = (HERE / 'nav.html').read_text()
+    if here:
+        nav = nav.replace(f'<a href="{here}">', f'<a href="{here}" aria-current="page">')
+    return fill({'title': escape(title), 'description': escape(description), 'path': path, 'site': SITE, 'nav': nav, 'body': body, 'kind': kind}, HERE / 'base.html')
+
+
+def team_bars(hired):
+    return '<ul class="teams">' + ''.join(f'<li><span>{escape(team)}</span><i style="--n:{count / hired[1][0][1]:.3f}">{count}</i></li>' for team, count in hired[1]) + '</ul>' if hired else ''
+
+
+def shopping(data):
+    return ''.join(f"<li>{escape(row['find'])} <span>{row['daysLeft']} day{'s' * (row['daysLeft'] != 1)}</span></li>" for row in data['odd'][:7])
+
+
+def trade_links(found):
+    return ''.join(f'<li><a href="/contracts/{slug}/">{name} <b>{len(found[slug])}</b></a></li>' for slug, name, *_ in TRADES)
+
+
+def examples(data):
+    """One recent small job from each of a few trades people recognise."""
+    picked = []
+    for slug in ('janitorial', 'landscaping', 'hvac-plumbing', 'roofing', 'construction', 'electrical'):
+        deal = next((deal for deal in data['sold'][slug] if deal['winner'] and 5000 <= deal['amount'] <= 2_000_000 and len(deal['title']) < 75), None)
+        if deal:
+            picked.append(deal)
+    return picked[:4]
+
+
 def home(data, hired):
     found, first = data['trades'], data['trades'][FIRST]
-    title, teams = 'See who your competitors are hiring', ''
-    if hired:
-        title = f'{HIRING[0]} has {hired[0]} open jobs. {hired[1][0][1]} are in {hired[1][0][0].lower()}.'
-        teams = '<ul class="teams">' + ''.join(f'<li><span>{escape(team)}</span><i style="--n:{count / hired[1][0][1]:.3f}">{count}</i></li>' for team, count in hired[1]) + '</ul>'
-    return fill({
-        'site': SITE, 'first': FIRST, 'total': f'{sum(map(len, found.values())):,}', 'firstCount': f'Janitorial: {len(first)} open', 'firstJobs': ''.join(map(job_item, first[:6])),
+    title = f'{HIRING[0]} has {hired[0]} open jobs. {hired[1][0][1]} are in {hired[1][0][0].lower()}.' if hired else 'See who your competitors are hiring'
+    body = fill({
+        'first': FIRST, 'total': f'{sum(map(len, found.values())):,}', 'firstCount': f'Janitorial: {len(first)} open', 'firstJobs': ''.join(map(job_item, first[:6])),
         'tradeOptions': ''.join(f'<option value="{slug}"{" selected" if slug == FIRST else ""}>{name}</option>' for slug, name, *_ in TRADES if found[slug]),
-        'stateOptions': state_options([job for jobs in found.values() for job in jobs]),
-        'trades': ''.join(f'<li><a href="/contracts/{slug}/">{name} <b>{len(found[slug])}</b></a></li>' for slug, name, *_ in TRADES),
-        'hireTitle': escape(title), 'hireTeams': teams, 'finds': ''.join(f"<li>{escape(row['find'])} <span>{row['daysLeft']} day{'s' * (row['daysLeft'] != 1)}</span></li>" for row in data['odd'][:7]),
+        'stateOptions': state_options([job for jobs in found.values() for job in jobs]), 'trades': trade_links(found), 'deals': ''.join(map(deal_item, examples(data))),
+        'hireTitle': escape(title), 'hireTeams': team_bars(hired), 'finds': shopping(data),
     }, HERE / 'home.html')
+    return layout('ScoutKit: open government contracts for your trade', 'Pick your trade and state and see the US government contracts open right now, and what similar jobs sold for. Free, updated every day.', '', body)
 
 
 def trade_page(data, slug, name, search):
-    jobs = data['trades'][slug]
+    jobs, past = data['trades'][slug], data['sold'][slug]
     kept, soon = sum(bool(job['reserved']) for job in jobs), sum(job['left'] < 8 for job in jobs)
     summary = f'{len(jobs)} open right now. Only small businesses or other set groups can bid on {kept} of them. {soon} close within a week.' if jobs else 'Nothing open today. New notices arrive every working day.'
     lower = name if name.startswith(('IT', 'HVAC')) else name.lower()
-    return fill({
-        'site': SITE, 'slug': slug, 'name': name, 'lower': lower, 'count': str(len(jobs)), 'summary': summary, 'day': f"{data['day']:%B} {data['day'].day}", 'stateOptions': state_options(jobs), 'jobs': ''.join(map(job_item, jobs)),
-        'search': f'{STORE}/examples/{search}' if search else STORE, 'others': ''.join(f'<li><a href="/contracts/{other}/">{label}</a></li>' for other, label, *_ in TRADES if other != slug),
-    }, HERE / 'trade.html')
+    history = f'<section class="past" id="sold"><div class="in"><h2>What {lower} work sold for</h2><p>The latest awards agencies reported. Amounts are contract totals, and contracts differ in length and size.</p><ul class="deals">{"".join(map(deal_item, past[:10]))}</ul></div></section>' if past else ''
+    body = fill({
+        'heading': f'{name} government contracts', 'summary': summary, 'day': f"{data['day']:%B} {data['day'].day}", 'jobs': ''.join(map(job_item, jobs)), 'sold': history,
+        'filter': f'<form class="pick"><label>Work in <select id="state" aria-label="State"><option value="">any state</option>{state_options(jobs)}</select></label></form>',
+        'search': f'{STORE}/examples/{search}' if search else STORE, 'othersTitle': 'Other trades', 'others': ''.join(f'<li><a href="/contracts/{other}/">{label}</a></li>' for other, label, *_ in TRADES if other != slug),
+    }, HERE / 'listing.html')
+    return layout(f'{name} government contracts open now', f'{len(jobs)} {lower} contracts the US government has open right now, with deadlines, places, links and past prices. Free, updated every day.', f'contracts/{slug}/', body, '/contracts/')
+
+
+def by_state(data):
+    found = {code: [] for code in STATES}
+    for slug, name, *_ in TRADES:
+        for job in data['trades'][slug]:
+            if job['state']:
+                found[job['state']].append({**job, 'trade': name})
+    return {code: sorted(jobs, key=lambda job: job['left']) for code, jobs in found.items()}
+
+
+def state_path(code):
+    return f"contracts/in-{STATES[code].lower().replace(' ', '-')}/"
+
+
+def state_page(data, code, jobs, places):
+    name = STATES[code]
+    top = Counter(job['trade'] for job in jobs).most_common(3)
+    summary = f'{len(jobs)} open right now, closing soonest first. ' + ('Most are in ' + ', '.join(trade if trade.startswith(('IT', 'HVAC')) else trade.lower() for trade, _ in top) + '.' if jobs else 'New notices arrive every working day.')
+    body = fill({
+        'heading': f'Government contracts in {name}', 'summary': summary, 'day': f"{data['day']:%B} {data['day'].day}", 'jobs': ''.join(job_item({**job, 'state': job['trade']}) for job in jobs), 'sold': '', 'filter': '', 'search': STORE,
+        'othersTitle': 'Other states', 'others': ''.join(f'<li><a href="/{state_path(other)}">{STATES[other]}</a></li>' for other in places if other != code),
+    }, HERE / 'listing.html')
+    return layout(f'Government contracts open in {name}', f'{len(jobs)} federal contracts open in {name} right now for 21 trades, with deadlines and links. Free, updated every day.', state_path(code), body, '/contracts/')
+
+
+def contracts_page(data, places):
+    total = sum(map(len, data['trades'].values()))
+    states = ''.join(f'<li><a href="/{state_path(code)}">{STATES[code]} <b>{len(jobs)}</b></a></li>' for code, jobs in places.items())
+    body = f"""<div class="blue plain"><div class="top"><div class="in"><h1>{total:,} open government contracts</h1><p>Browse by what you do or where you work. Free, and updated every day.</p></div></div></div>
+<main id="main" class="places"><div class="in"><section><h2>By trade</h2><div class="trades"><ul>{trade_links(data['trades'])}</ul></div></section><section><h2>By state</h2><p>Many notices don't say where the work is. Those are only in the lists by trade.</p><ul class="states">{states}</ul></section></div></main>"""
+    return layout('Open government contracts by trade and state', f'{total:,} federal contracts open right now, by trade and by state, with deadlines and links. Free, updated every day.', 'contracts/', body, '/contracts/')
+
+
+def pages(data, hired):
+    """Every page of the site by its address."""
+    places = {code: jobs for code, jobs in by_state(data).items() if len(jobs) > 2}
+    made = {'': home(data, hired), 'contracts/': contracts_page(data, places), 'government/': page(data)}
+    for slug, name, _, search in TRADES:
+        made[f'contracts/{slug}/'] = trade_page(data, slug, name, search)
+    for code, jobs in places.items():
+        made[state_path(code)] = state_page(data, code, jobs, places)
+    hire = f'<p style="margin:0 0 14px"><b>{HIRING[0]}, today:</b> {hired[0]} open jobs</p>{team_bars(hired)}' if hired else ''
+    made['tools/'] = layout('ScoutKit tools: contract alerts and hiring tracker', 'New government contracts scored for your business every morning, and what rivals plan, from who they hire.', 'tools/', fill({'jobs': ''.join(map(job_item, data['trades'][FIRST][:4])), 'hire': hire, 'finds': shopping(data)}, HERE / 'tools.html'), '/tools/')
+    made['pricing/'] = layout('ScoutKit pricing', 'The contract finder is free. Alerts cost about $2 a month and the hiring tracker about $1.30, with no subscription.', 'pricing/', (HERE / 'pricing.html').read_text(), '/pricing/')
+    made['about/'] = layout('About ScoutKit', 'What ScoutKit is, where its information comes from, and what it leaves out.', 'about/', (HERE / 'about.html').read_text(), '/about/')
+    return made
 
 
 def main():
@@ -146,16 +228,15 @@ def main():
     hired = hiring()
     out = HERE / 'out'
     shutil.copytree(HERE / 'static', out, dirs_exist_ok=True)
-    (out / 'government/index.html').write_text(page(data))
-    (out / 'index.html').write_text(home(data, hired))
+    made = pages(data, hired)
+    for path, html in made.items():
+        (out / path).mkdir(parents=True, exist_ok=True)
+        (out / path / 'index.html').write_text(html)
     (out / 'contracts.json').write_text(json.dumps({slug: [{name: value for name, value in job.items() if value and name != 'left'} for job in jobs] for slug, jobs in data['trades'].items()}, ensure_ascii=False, separators=(',', ':')))
-    for slug, name, _, search in TRADES:
-        (out / 'contracts' / slug).mkdir(parents=True, exist_ok=True)
-        (out / 'contracts' / slug / 'index.html').write_text(trade_page(data, slug, name, search))
     (out / 'CNAME').write_text(SITE.removeprefix('https://') + '\n')
     (out / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n')
-    pages = ''.join(f'<url><loc>{SITE}/{path}</loc><lastmod>{now:%Y-%m-%d}</lastmod></url>' for path in ('', 'government/', *(f'contracts/{slug}/' for slug, *_ in TRADES)))
-    (out / 'sitemap.xml').write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{pages}</urlset>\n')
+    links = ''.join(f'<url><loc>{SITE}/{path}</loc><lastmod>{now:%Y-%m-%d}</lastmod></url>' for path in made)
+    (out / 'sitemap.xml').write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{links}</urlset>\n')
     print(f"{data['day']}: {data['posted']} posted, {total} trade notices, {[row['find'] for row in data['odd']]}, hiring {hired}")
 
 

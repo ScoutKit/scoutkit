@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 URL = 'https://s3.amazonaws.com/falextracts/Contract%20Opportunities/datagov/ContractOpportunitiesFullCSV.csv'
 # Named contact people are in the file too. They are never read into the page.
-WANTED = {'title': 'Title', 'type': 'Type', 'noticeId': 'NoticeId', 'number': 'Sol#', 'department': 'Department/Ind.Agency', 'postedOn': 'PostedDate', 'due': 'ResponseDeadLine', 'naics': 'NaicsCode', 'url': 'Link', 'setAside': 'SetASide', 'popState': 'PopState', 'popZip': 'PopZip', 'popCountry': 'PopCountry'}
+WANTED = {'title': 'Title', 'type': 'Type', 'noticeId': 'NoticeId', 'number': 'Sol#', 'department': 'Department/Ind.Agency', 'postedOn': 'PostedDate', 'due': 'ResponseDeadLine', 'naics': 'NaicsCode', 'url': 'Link', 'setAside': 'SetASide', 'popState': 'PopState', 'popZip': 'PopZip', 'popCountry': 'PopCountry', 'office': 'Sub-Tier', 'winner': 'Awardee', 'amount': 'Award$', 'awardedOn': 'AwardDate'}
 # First three digits of a ZIP code. Many notices give a ZIP but no state.
 ZIPS = '''AL 350-369 AK 995-999 AZ 850-865 AR 716-729 CA 900-961 CO 800-816 CT 060-069 DE 197-199 DC 200-200 DC 202-205 FL 320-349 GA 300-319 GA 398-399 HI 967-968 ID 832-838 IL 600-629 IN 460-479 IA 500-528
 KS 660-679 KY 400-427 LA 700-714 ME 039-049 MD 206-219 MA 010-027 MA 055-055 MI 480-499 MN 550-567 MS 386-397 MO 630-658 MT 590-599 NE 680-693 NV 889-898 NH 030-038 NJ 070-089 NM 870-884 NY 100-149 NY 005-005 NY 063-063
@@ -26,7 +26,7 @@ def state_of(item):
 
 
 def notices(lines, since):
-    """`lines` are bytes. Stops at the first notice posted before `since`."""
+    """`lines` are bytes. Notices posted since a day, and all awards, however old."""
     csv.field_size_limit(10_000_000)
     rows = csv.DictReader((line.decode('utf-8', 'old-encoding') for line in lines), strict=False)
     if missing := set(WANTED.values()) - set(rows.fieldnames or []):
@@ -35,9 +35,9 @@ def notices(lines, since):
     for row in rows:
         if not re.match(r'\d{4}-\d\d-\d\d', row['PostedDate'] or ''):
             continue
-        if row['PostedDate'][:10] < since:
-            break
-        item = {name: (row[column] or '').strip() for name, column in WANTED.items()} | {'postedOn': row['PostedDate'][:10], 'postedAt': row['PostedDate']}
+        if row['PostedDate'][:10] < since and row['Type'] != 'Award Notice':
+            continue
+        item = {name: (row[column] or '').strip() for name, column in WANTED.items()} | {'postedOn': row['PostedDate'][:10], 'postedAt': row['PostedDate'], 'awardedOn': (row['AwardDate'] or '')[:10]}
         found.append({**item, 'state': state_of(item)})
     return found
 

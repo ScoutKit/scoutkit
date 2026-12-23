@@ -2,6 +2,7 @@ import re
 from datetime import UTC, datetime
 
 import build
+from awards import sold
 from odd import odd_ones
 from reader import current, notices, state_of
 
@@ -9,7 +10,7 @@ NOW = datetime(2026, 12, 23, tzinfo=UTC)
 
 
 def row(title, posted='2026-12-20', due='2027-01-05', **more):
-    return {'title': title, 'postedOn': posted, 'due': due, 'type': 'Solicitation', 'department': 'DEPT OF DEFENSE', 'noticeId': title + posted, 'number': '', 'postedAt': posted, 'url': 'https://sam.gov/opp/1/view', 'naics': '', 'setAside': '', 'state': '', **more}
+    return {'title': title, 'postedOn': posted, 'due': due, 'type': 'Solicitation', 'department': 'DEPT OF DEFENSE', 'noticeId': title + posted, 'number': '', 'postedAt': posted, 'url': 'https://sam.gov/opp/1/view', 'naics': '', 'setAside': '', 'state': '', 'office': '', 'winner': '', 'amount': '', 'awardedOn': '', **more}
 
 
 def test_parts_and_places_are_not_strange():
@@ -32,11 +33,11 @@ def test_closed_notices_are_left_out():
     assert build.facts([row('Bulldog', due='2026-12-01')], datetime(2026, 12, 23, tzinfo=UTC))['odd'] == []
 
 
-def test_reader_stops_at_older_notices_and_joins_split_lines():
-    names = ['NoticeId', 'Title', 'Sol#', 'Type', 'Department/Ind.Agency', 'PostedDate', 'ResponseDeadLine', 'NaicsCode', 'Link', 'PrimaryContactEmail', 'SetASide', 'PopState', 'PopZip', 'PopCountry']
+def test_reader_skips_older_notices_and_joins_split_lines():
+    names = ['NoticeId', 'Title', 'Sol#', 'Type', 'Department/Ind.Agency', 'PostedDate', 'ResponseDeadLine', 'NaicsCode', 'Link', 'PrimaryContactEmail', 'SetASide', 'PopState', 'PopZip', 'PopCountry', 'Sub-Tier', 'Awardee', 'Award$', 'AwardDate']
     lines = [','.join(names).encode() + b'\n', b'1,"Two\n', b'lines \x96 one",,Solicitation,D,2026-12-20 10:00:00,,561720,https://sam.gov/1,a@b.c\n', b'2,Old,,Solicitation,D,2026-01-01,,,x,\n', b'3,After,,Solicitation,D,2026-12-20,,,x,\n']
     found = notices(lines, '2026-12-01')
-    assert [item['title'] for item in found] == ['Two\nlines \u2013 one'] and 'a@b.c' not in str(found)
+    assert [item['title'] for item in found] == ['Two\nlines \u2013 one', 'After'] and 'a@b.c' not in str(found)
 
 
 def test_trades_hold_open_notices_once_and_soonest_first():
@@ -48,7 +49,7 @@ def test_trades_hold_open_notices_once_and_soonest_first():
 def test_every_page_escapes_what_agencies_wrote():
     data = build.facts([row('Harp <img src=x>', naics='561720', setAside='8(a) Set-Aside')], NOW)
     hired = (3, [('<b>Sales', 2), ('A', 1)])
-    for html in (build.home(data, hired), build.home(data, None), build.trade_page(data, 'janitorial', 'Janitorial', None), build.page(data)):
+    for html in [*build.pages(data, hired).values(), build.home(data, None)]:
         assert '<img' not in html and '<b>Sales' not in html and not re.search(r'\{\{', html)
     assert 'for 8(a) firms only' in build.home(data, None)
 
@@ -63,3 +64,17 @@ def test_the_newest_notice_decides_the_deadline_and_awards_close_it():
     assert [item['due'] for item in current(moved[::-1])] == ['2027-02-01']
     awarded = [row('Fence', number='W912-002', naics='561720', posted='2026-12-10'), row('Fence', number='W912-002', type='Award Notice', due='', posted='2026-12-21')]
     assert build.facts(awarded, NOW)['trades']['janitorial'] == []
+
+
+def test_prices_leave_out_placeholders_addresses_and_people():
+    award = {'type': 'Award Notice', 'naics': '561720', 'awardedOn': '2026-12-01'}
+    rows = [row('Snow', amount='18702.5', winner='ELEVEN BRAVO GROUP, LLC 333 MAIN ST', **award), row('Schedule', amount='475000', office='FEDERAL ACQUISITION SERVICE', **award), row('Desk', amount='49380', winner='SMITH JOHN 366 STATE ROUTE 46', **award)]
+    found = sold(rows, build.nice, '2024-12-23', '2026-12-23')['janitorial']
+    assert {(deal['title'], deal['winner']) for deal in found} == {('Snow', 'ELEVEN BRAVO GROUP, LLC'), ('Desk', '')}
+
+
+def test_internal_links_lead_somewhere():
+    rows = [row(f'Job {n}', naics='561720', state='TX') for n in range(4)]
+    made = build.pages(build.facts(rows, NOW), None)
+    links = {target.split('#')[0] for html in made.values() for target in re.findall(r'href="/([^"]*)"', html) if not re.search(r'\.\w+$', target)}
+    assert links <= set(made), links - set(made)

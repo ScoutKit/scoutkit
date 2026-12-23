@@ -6,10 +6,8 @@
 <meta property="og:description" content="The strangest things the US government is shopping for right now, from its own public notices.">
 <link rel="canonical" href="{{site}}/government/"><meta property="og:url" content="{{site}}/government/"><meta property="og:image" content="{{site}}/government/preview.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/logo.png">
 <link rel="preload" href="/fonts/rubik.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
 <style>
-@font-face{font-family:Rubik;src:url(/fonts/rubik.woff2) format("woff2");font-weight:300 900;font-display:swap}
-@font-face{font-family:"Courier Prime";src:url(/fonts/courier-400.woff2) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:"Courier Prime";src:url(/fonts/courier-700.woff2) format("woff2");font-weight:700;font-display:swap}
 :root{color-scheme:light;--red:#d81e1e;--deep:#a81010;--sun:#ffd62e;--ink:#1c1211;--paper:#fffdf7}
 *{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth;scroll-padding-top:16px}
 body{margin:0;background:var(--red);color:var(--ink);font:16px/1.5 Rubik,Arial,sans-serif;overflow-x:clip}
@@ -22,10 +20,10 @@ h2{font-weight:900;font-size:clamp(28px,3.6vw,44px);line-height:1.05;letter-spac
 .burst{display:inline-grid;place-content:center;text-align:center;width:172px;height:172px;margin-top:28px;background:var(--sun);color:var(--ink);transform:rotate(-8deg);line-height:1.1;font-weight:600;font-size:15px;
 clip-path:polygon(50% 0,59% 12%,71% 4%,75% 18%,89% 15%,87% 29%,100% 34%,92% 46%,100% 58%,88% 65%,92% 79%,78% 80%,75% 94%,62% 88%,52% 100%,43% 89%,30% 95%,26% 81%,12% 83%,13% 69%,0 63%,8% 51%,0 39%,12% 32%,9% 18%,23% 18%,27% 5%,40% 12%)}
 .burst b{font-size:44px;font-weight:900;line-height:1}
-.slip{background:var(--paper);color:var(--ink);font:19px/1.35 "Courier Prime",monospace;padding:28px 24px 44px;transform:rotate(1.6deg);
+.receipt{background:var(--paper);color:var(--ink);font:19px/1.35 "Courier Prime",monospace;padding:28px 24px 44px;transform:rotate(1.6deg);
 clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),95% 100%,90% calc(100% - 12px),85% 100%,80% calc(100% - 12px),75% 100%,70% calc(100% - 12px),65% 100%,60% calc(100% - 12px),55% 100%,50% calc(100% - 12px),45% 100%,40% calc(100% - 12px),35% 100%,30% calc(100% - 12px),25% 100%,20% calc(100% - 12px),15% 100%,10% calc(100% - 12px),5% 100%,0 calc(100% - 12px))}
-.slip h2{font:700 20px/1.2 "Courier Prime",monospace;text-align:center;letter-spacing:0}.slip>p{font-size:15px;text-align:center;margin:4px 0 14px;padding-bottom:14px;border-bottom:2px dashed #1c121155}
-.slip li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;padding:7px 0}.slip a{text-decoration:none;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.slip a:hover{text-decoration:underline}.slip li span{white-space:nowrap;font-size:16px}
+.receipt h2{font:700 20px/1.2 "Courier Prime",monospace;text-align:center;letter-spacing:0}.receipt>p{font-size:15px;text-align:center;margin:4px 0 14px;padding-bottom:14px;border-bottom:2px dashed #1c121155}
+.receipt li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;padding:7px 0}.receipt a{text-decoration:none;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.receipt a:hover{text-decoration:underline}.receipt li span{white-space:nowrap;font-size:16px}
 .finds{background:var(--sun)}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:16px;margin-top:28px}
 article{background:#fff;padding:20px;display:flex;flex-direction:column;gap:8px}article:target{outline:4px solid var(--red)}
 .kind{color:var(--deep);font-weight:600;font-size:15px}h3{font-size:28px;line-height:1.1;font-weight:900;overflow-wrap:anywhere}.title{overflow-wrap:anywhere}.when{font-weight:600}
@@ -33,24 +31,24 @@ article{background:#fff;padding:20px;display:flex;flex-direction:column;gap:8px}
 button,.go{font:600 16px Rubik,Arial,sans-serif;background:var(--ink);color:#fff;border:0;min-height:44px;padding:10px 20px;cursor:pointer;text-decoration:none;display:inline-block}
 :focus-visible{outline:3px solid #0b57d0;outline-offset:3px}
 .work{background:var(--paper)}.work .in{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(32px,6vw,88px)}
-.work p{margin:12px 0 20px;max-width:38em}.bars li{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:9px 0}.bars i{grid-column:1/-1;height:14px;background:var(--red)}
-.trades li{border-top:2px solid var(--ink)}.trades a{display:flex;gap:16px;align-items:baseline;padding:10px 0;text-decoration:none;font-size:18px}.trades a:hover{background:var(--sun)}.trades b{font-size:28px;font-weight:900;width:2.4em;text-align:right}
+.work .in{max-width:1180px}.work p{margin:12px 0 20px;max-width:38em}.bars li{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:9px 0}.bars i{grid-column:1/-1;height:14px;background:var(--red)}
+.six li{border-top:2px solid var(--ink)}.six a{display:flex;gap:16px;align-items:baseline;padding:10px 0;text-decoration:none;font-size:18px}.six a:hover{background:var(--sun)}.six b{font-size:28px;font-weight:900;width:2.4em;text-align:right}
 .go{margin-top:22px;background:var(--red)}
-footer{color:#fff}footer p{max-width:60em}footer p+p{margin-top:10px}
+footer.band{color:#fff;background:#0b1033}footer p{max-width:60em}footer p+p{margin-top:10px}
 #said{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px}#said:empty{display:none}
-@media(max-width:760px){.top .in,.work .in{grid-template-columns:minmax(0,1fr)}.burst{width:148px;height:148px;font-size:13px;margin-top:20px}.burst b{font-size:36px}.slip{padding-inline:18px}}
+@media(max-width:760px){.top .in,.work .in{grid-template-columns:minmax(0,1fr)}.burst{width:148px;height:148px;font-size:13px;margin-top:20px}.burst b{font-size:36px}.receipt{padding-inline:18px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style></head><body>
+{{nav}}
 <header class="top band"><div class="in"><div><h1>What is the government buying today?</h1>
 <p>Every one of these is a real notice from the US government's own public list. Someone in an office typed it with a straight face.</p>
 <div class="burst"><b>{{posted}}</b>notices posted<br>on {{short}}</div></div>
-<div class="slip"><h2>Shopping list</h2><p>Still open, posted in the last {{days}} days</p><ul>{{receipt}}</ul></div></div></header>
+<div class="receipt"><h2>Shopping list</h2><p>Still open, posted in the last {{days}} days</p><ul>{{receipt}}</ul></div></div></header>
 <main><section class="finds band"><div class="in"><h2>The strangest things on the shelves</h2><div class="grid">{{cards}}</div></div></section>
 <section class="work band"><div class="in"><div><h2>Who posted the most on {{short}}</h2><p>Notices of every kind, including awards and changes.</p><ul class="bars">{{buyers}}</ul></div>
-<div><h2>They need ordinary things too</h2><p>Open notices from the last {{days}} days. Pick a trade to see them all.</p><ul class="trades">{{trades}}</ul>
-<a class="go" href="{{store}}">Match bids to your business</a></div></div></section></main>
-<footer class="band"><div class="in"><p>Titles are exactly as the agencies wrote them. They come from the public daily file of contract opportunities on SAM.gov. A notice can change or close early, so check the original.</p>
-<p>Made by <a href="/">ScoutKit</a>. This page is independent. It is not run or endorsed by SAM.gov, GSA or the US government.</p></div></footer>
+<div><h2>They need ordinary things too</h2><p>Open notices from the last {{days}} days. Pick a trade to see them all.</p><ul class="six">{{trades}}</ul>
+<a class="go" href="/contracts/">See all 21 trades</a></div></div></section></main>
+<footer class="band"><div class="in"><p>Titles are exactly as the agencies wrote them, from the public daily file of contract opportunities on SAM.gov. A notice can change or close early, so check the original.</p><p>ScoutKit is independent. This page is not run or endorsed by SAM.gov, GSA or the US government.</p></div></footer>
 <div id="said" role="status"></div>
 <script>
 {
