@@ -274,6 +274,7 @@ def pages(data, hired, kits=()):
     made['kits/new/'] = layout('Get a Bid Kit', 'Order a Bid Kit for one government job.', 'kits/new/', fill({'pay': PAY}, HERE / 'order.html'), '/kits/')
     for kit in kits:
         made[f"kits/{kit['slug']}/"] = kit_page(kit)
+    made['help/'] = layout('ScoutKit help', 'What a Bid Kit is, how to get one, and how refunds work.', 'help/', (HERE / 'help.html').read_text())
     made['policies/'] = layout('Refunds and privacy', 'What you get, how refunds work, and what ScoutKit keeps about you.', 'policies/', (HERE / 'policies.html').read_text())
     made['about/'] = layout('About ScoutKit', 'What ScoutKit is, where its information comes from, and what it leaves out.', 'about/', (HERE / 'about.html').read_text(), '/about/')
     return made
