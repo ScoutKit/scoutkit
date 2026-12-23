@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import statistics
 import sys
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
@@ -19,7 +20,6 @@ from reader import URL, current, days_left, notices
 from marks import mark
 from scouts import SCOUTS
 
-FIRST_PICKS = ('bids',)
 from trades import STATES, TRADES, listed
 
 HERE = Path(__file__).resolve().parent
@@ -101,8 +101,7 @@ def job_item(job):
 
 
 def deal_item(deal):
-    won = ', '.join(filter(None, [deal['winner'], deal['agency'], STATES.get(deal['state']), f"{date.fromisoformat(deal['on']):%B %Y}"]))
-    return f"""<li><a href="{link(deal['url'])}"><b>{escape(deal['title'])}</b><strong>{money(deal['amount'])}</strong><span>{escape(won)}</span></a></li>"""
+    return f"""<li><a href="{link(deal['url'])}"><b>{escape(deal['title'])}</b><strong>{money(deal['amount'])}</strong><span>{escape(won_by(deal))}</span></a></li>"""
 
 
 def state_options(jobs):
@@ -140,8 +139,23 @@ def trade_links(found):
     return ''.join(f'<li><a href="/contracts/{slug}/">{name} <b>{len(found[slug])}</b></a></li>' for slug, name, *_ in TRADES)
 
 
-def scout_list():
-    return ''.join(f'''<li{' class="now"' if price else ''}><label class="scout"><input type="checkbox" name="{slug}" data-price="{price or 0}" data-who="{who}"{' checked' if slug in FIRST_PICKS else ''}>{mark(slug)}<b>{name}</b><span>{what}</span><strong>{f'Ready now. ${price} a month' if price else 'Coming soon'}</strong></label></li>''' for slug, name, what, who, price in SCOUTS)
+def coming():
+    return ''.join(f'<li>{mark(slug)}<b>{name}</b></li>' for slug, name, _, _, price in SCOUTS if not price)
+
+
+def won_by(deal):
+    return ', '.join(filter(None, [deal['winner'], deal['agency'], STATES.get(deal['state']), f"{date.fromisoformat(deal['on']):%B %Y}"]))
+
+
+def past_prices(data):
+    """For each trade: one sentence about its past prices, and the newest few awards."""
+    made = {}
+    for slug, name, *_ in TRADES:
+        past = data['sold'][slug]
+        lower = name if name.startswith(('IT', 'HVAC')) else name.lower()
+        half = f"Half of the last {len(past)} {lower} contracts were worth less than {money(statistics.median(deal['amount'] for deal in past))}." if len(past) > 4 else f'There are only a few past {lower} prices so far.'
+        made[slug] = {'half': half, 'deals': [{'title': deal['title'], 'amount': deal['amount'], 'won': won_by(deal), 'url': deal['url']} for deal in past[:4]]}
+    return made
 
 
 def price_list():
@@ -149,8 +163,15 @@ def price_list():
     return ready, ''.join(f'<li><b>{name}.</b> {what}</li>' for _, name, what, _, price in SCOUTS if not price)
 
 
-def home():
-    return layout('ScoutKit: tell us what to watch', 'ScoutKit checks public records every day for the topics you choose, and gives you one short list with the most important thing first.', '', fill({'scouts': scout_list()}, HERE / 'home.html'))
+def home(data):
+    jobs, past = data['trades'][FIRST], past_prices(data)[FIRST]
+    name = next(label for slug, label, *_ in TRADES if slug == FIRST)
+    every = [job for found in data['trades'].values() for job in found]
+    body = fill({
+        'tradeOptions': ''.join(f'<option value="{slug}"{" selected" if slug == FIRST else ""}>{label}</option>' for slug, label, *_ in TRADES), 'stateOptions': state_options(every), 'first': FIRST,
+        'firstCount': f'{name}: {len(jobs)} open', 'firstJobs': ''.join(map(job_item, jobs[:6])), 'half': past['half'], 'deals': ''.join(map(deal_item, data['sold'][FIRST][:4])), 'later': coming(),
+    }, HERE / 'home.html')
+    return layout('ScoutKit: win government work', 'ScoutKit helps small contractors choose the right government jobs to bid on, with past prices and winners.', '', body)
 
 
 def trade_page(data, slug, name, search):
@@ -202,7 +223,7 @@ def contracts_page(data, places):
 def pages(data, hired):
     """Every page of the site by its address."""
     places = {code: jobs for code, jobs in by_state(data).items() if len(jobs) > 2}
-    made = {'': home(), 'contracts/': contracts_page(data, places), 'government/': page(data)}
+    made = {'': home(data), 'contracts/': contracts_page(data, places), 'government/': page(data)}
     for slug, name, _, search in TRADES:
         made[f'contracts/{slug}/'] = trade_page(data, slug, name, search)
     for code, jobs in places.items():
@@ -210,7 +231,7 @@ def pages(data, hired):
     hire = f'<p style="margin:0 0 14px"><b>{HIRING[0]}, today:</b> {hired[0]} open jobs</p>{team_bars(hired)}' if hired else ''
     made['tools/'] = layout('ScoutKit scouts', 'What each scout looks for, and real examples of what it finds.', 'tools/', fill({'jobs': ''.join(map(job_item, data['trades'][FIRST][:4])), 'hire': hire, 'finds': shopping(data)}, HERE / 'tools.html'), '/tools/')
     ready, later = price_list()
-    made['pricing/'] = layout('ScoutKit pricing', 'Pay for the scouts you choose, by the month. Browsing open contracts is free.', 'pricing/', fill({'ready': ready, 'later': later}, HERE / 'pricing.html'), '/pricing/')
+    made['pricing/'] = layout('ScoutKit pricing', 'One plan for small contractors, $49 a month. Browsing open contracts is free.', 'pricing/', fill({'ready': ready, 'later': later}, HERE / 'pricing.html'), '/pricing/')
     made['policies/'] = layout('Refunds, cancelling and privacy', 'How to cancel, how refunds work, and what ScoutKit keeps about you.', 'policies/', (HERE / 'policies.html').read_text())
     made['about/'] = layout('About ScoutKit', 'What ScoutKit is, where its information comes from, and what it leaves out.', 'about/', (HERE / 'about.html').read_text(), '/about/')
     return made
@@ -230,6 +251,7 @@ def main():
         (out / path).mkdir(parents=True, exist_ok=True)
         (out / path / 'index.html').write_text(html)
     (out / 'contracts.json').write_text(json.dumps({slug: [{name: value for name, value in job.items() if value and name != 'left'} for job in jobs] for slug, jobs in data['trades'].items()}, ensure_ascii=False, separators=(',', ':')))
+    (out / 'prices.json').write_text(json.dumps(past_prices(data), ensure_ascii=False, separators=(',', ':')))
     (out / 'CNAME').write_text(SITE.removeprefix('https://') + '\n')
     (out / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n')
     links = ''.join(f'<url><loc>{SITE}/{path}</loc><lastmod>{now:%Y-%m-%d}</lastmod></url>' for path in made)

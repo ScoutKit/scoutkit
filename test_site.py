@@ -81,5 +81,12 @@ def test_internal_links_lead_somewhere():
 
 
 def test_only_working_scouts_have_a_price():
-    html = build.home()
-    assert html.count('<strong>Coming soon') == sum(price is None for *_, price in build.SCOUTS) and '<strong>Ready now. $49 a month</strong>' in html
+    html = build.home(build.facts([row('Mop', naics='561720')], NOW))
+    assert html.count('<li><svg class="mark"') == sum(price is None for *_, price in build.SCOUTS) and '<strong>$49</strong>' in html
+
+
+def test_past_prices_say_when_there_are_too_few():
+    award = {'type': 'Award Notice', 'naics': '561720', 'awardedOn': '2026-12-01'}
+    few, many = ([row(f'Job {n}', amount=str(1000 * n), **award) for n in range(1, size)] for size in (3, 7))
+    assert 'only a few' in build.past_prices(build.facts(few, NOW))['janitorial']['half']
+    assert 'less than $3,500' in build.past_prices(build.facts(many, NOW))['janitorial']['half']
