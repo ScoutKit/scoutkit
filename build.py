@@ -16,6 +16,7 @@ from pathlib import Path
 from awards import money, sold
 from odd import odd_ones
 from reader import URL, current, days_left, notices
+from scouts import GOALS, KINDS, SCOUTS, TRADE_PICKS
 from trades import STATES, TRADES, listed
 
 HERE = Path(__file__).resolve().parent
@@ -146,16 +147,32 @@ def examples(data):
     return picked[:4]
 
 
+def scout_list():
+    groups = []
+    for goal, title in GOALS:
+        rows = ''.join(f'''<label class="scout{'' if price else ' later'}"><input type="checkbox" name="{slug}" data-price="{price or 0}"{' checked' if slug in TRADE_PICKS.split() else ''}><span><b>{name}</b><span>{what}</span></span><strong>{f'${price}' if price else 'Coming soon'}</strong></label>''' for slug, name, of, what, price in SCOUTS if of == goal)
+        groups.append(f'<fieldset><legend>{title}</legend>{rows}</fieldset>')
+    return ''.join(groups)
+
+
+def price_list():
+    ready = ''.join(f'<li><div><h2>{name}</h2></div><div><p>{what}</p></div><strong>${price}<small> a month</small></strong></li>' for _, name, _, what, price in SCOUTS if price)
+    return ready, ''.join(f'<li><b>{name}.</b> {what}</li>' for _, name, _, what, price in SCOUTS if not price)
+
+
 def home(data, hired):
     found, first = data['trades'], data['trades'][FIRST]
     title = f'{HIRING[0]} has {hired[0]} open jobs. {hired[1][0][1]} are in {hired[1][0][0].lower()}.' if hired else 'See who your competitors are hiring'
     body = fill({
-        'first': FIRST, 'total': f'{sum(map(len, found.values())):,}', 'firstCount': f'Janitorial: {len(first)} open', 'firstJobs': ''.join(map(job_item, first[:6])),
+        'scouts': scout_list(), 'kindOptions': ''.join(f'<option value="{slug}" data-trade="{trade}" data-picks="{picks}">{name}</option>' for slug, name, trade, picks in KINDS),
+        'firstDeals': ''.join(map(deal_item, data['sold'][FIRST][:2])), 'hireCount': f'{HIRING[0]} has {hired[0]} open jobs' if hired else 'Jobs by team',
+        'templates': ''.join(f'<template data-deals="{slug}">{"".join(map(deal_item, data["sold"][slug][:2]))}</template>' for slug, *_ in TRADES),
+        'first': FIRST, 'total': f'{sum(map(len, found.values())):,}', 'firstCount': f'Janitorial: {len(first)} open', 'firstJobs': ''.join(map(job_item, first[:3])),
         'tradeOptions': ''.join(f'<option value="{slug}"{" selected" if slug == FIRST else ""}>{name}</option>' for slug, name, *_ in TRADES if found[slug]),
         'stateOptions': state_options([job for jobs in found.values() for job in jobs]), 'trades': trade_links(found), 'deals': ''.join(map(deal_item, examples(data))),
         'hireTitle': escape(title), 'hireTeams': team_bars(hired), 'finds': shopping(data),
     }, HERE / 'home.html')
-    return layout('ScoutKit: open government contracts for your trade', 'Pick your trade and state and see the US government contracts open right now, and what similar jobs sold for. Free, updated every day.', '', body)
+    return layout('ScoutKit: choose your scouts', 'Pick what your business is looking for: contracts, customers, funding or news about rivals. We check every day and email you what is new.', '', body)
 
 
 def trade_page(data, slug, name, search):
@@ -213,8 +230,10 @@ def pages(data, hired):
     for code, jobs in places.items():
         made[state_path(code)] = state_page(data, code, jobs, places)
     hire = f'<p style="margin:0 0 14px"><b>{HIRING[0]}, today:</b> {hired[0]} open jobs</p>{team_bars(hired)}' if hired else ''
-    made['tools/'] = layout('ScoutKit tools: contract alerts and hiring tracker', 'New government contracts scored for your business every morning, and what rivals plan, from who they hire.', 'tools/', fill({'jobs': ''.join(map(job_item, data['trades'][FIRST][:4])), 'hire': hire, 'finds': shopping(data)}, HERE / 'tools.html'), '/tools/')
-    made['pricing/'] = layout('ScoutKit pricing', 'The contract finder is free. Alerts cost about $2 a month and the hiring tracker about $1.30, with no subscription.', 'pricing/', (HERE / 'pricing.html').read_text(), '/pricing/')
+    made['tools/'] = layout('ScoutKit scouts', 'What each scout looks for, and real examples of what it finds.', 'tools/', fill({'jobs': ''.join(map(job_item, data['trades'][FIRST][:4])), 'hire': hire, 'finds': shopping(data)}, HERE / 'tools.html'), '/tools/')
+    ready, later = price_list()
+    made['pricing/'] = layout('ScoutKit pricing', 'Pay for the scouts you choose, by the month. Browsing open contracts is free.', 'pricing/', fill({'ready': ready, 'later': later}, HERE / 'pricing.html'), '/pricing/')
+    made['policies/'] = layout('Refunds, cancelling and privacy', 'How to cancel, how refunds work, and what ScoutKit keeps about you.', 'policies/', (HERE / 'policies.html').read_text())
     made['about/'] = layout('About ScoutKit', 'What ScoutKit is, where its information comes from, and what it leaves out.', 'about/', (HERE / 'about.html').read_text(), '/about/')
     return made
 

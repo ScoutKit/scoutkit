@@ -76,5 +76,10 @@ def test_prices_leave_out_placeholders_addresses_and_people():
 def test_internal_links_lead_somewhere():
     rows = [row(f'Job {n}', naics='561720', state='TX') for n in range(4)]
     made = build.pages(build.facts(rows, NOW), None)
-    links = {target.split('#')[0] for html in made.values() for target in re.findall(r'href="/([^"]*)"', html) if not re.search(r'\.\w+$', target)}
+    links = {re.split('[#?]', target)[0] for html in made.values() for target in re.findall(r'href="/([^"]*)"', html) if not re.search(r'\.\w+$', target)}
     assert links <= set(made), links - set(made)
+
+
+def test_only_working_scouts_have_a_price():
+    html = build.home(build.facts([row(f'Job {n}', naics='561720') for n in range(4)], NOW), None)
+    assert html.count('Coming soon') == sum(price is None for *_, price in build.SCOUTS) and '<strong>$49</strong>' in html
