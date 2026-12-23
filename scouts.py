@@ -2,9 +2,8 @@
 
 # Address (also its mark in marks.py), name, what it brings, who it suits (biz, me), dollars a month (None: not ready yet).
 SCOUTS = [
-    ('bids', 'Contracts', 'Work you can win from governments.', 'biz', 49),
-    ('prices', 'Prices', 'What similar work sold for, and who won it.', 'biz', 20),
-    ('hiring', 'Rivals', 'Where your competitors are hiring and growing.', 'biz', 20),
+    ('bids', 'Contracts', 'Government work you can win, with the best fit first. Includes what similar work sold for, and who won it.', 'biz', 49),
+    ('hiring', 'Rivals', 'Where your competitors are hiring and growing.', 'biz', None),
     ('trends', 'Trends', 'What people everywhere are looking up.', 'biz me', None),
     ('jobs', 'Jobs', 'New jobs that fit you, the day they open.', 'me', None),
     ('investing', 'Investing', 'What companies tell the regulator, in plain words.', 'biz me', None),

@@ -82,4 +82,4 @@ def test_internal_links_lead_somewhere():
 
 def test_only_working_scouts_have_a_price():
     html = build.home()
-    assert html.count('<strong>Coming soon') == sum(price is None for *_, price in build.SCOUTS) and '<strong>$49 a month</strong>' in html
+    assert html.count('<strong>Coming soon') == sum(price is None for *_, price in build.SCOUTS) and '<strong>Ready now. $49 a month</strong>' in html

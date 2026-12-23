@@ -19,7 +19,7 @@ from reader import URL, current, days_left, notices
 from marks import mark
 from scouts import SCOUTS
 
-FIRST_PICKS = ('bids', 'prices')
+FIRST_PICKS = ('bids',)
 from trades import STATES, TRADES, listed
 
 HERE = Path(__file__).resolve().parent
@@ -141,7 +141,7 @@ def trade_links(found):
 
 
 def scout_list():
-    return ''.join(f'''<li><label class="scout"><input type="checkbox" name="{slug}" data-price="{price or 0}" data-who="{who}"{' checked' if slug in FIRST_PICKS else ''}>{mark(slug)}<b>{name}</b><span>{what}</span><strong>{f'${price} a month' if price else 'Coming soon'}</strong></label></li>''' for slug, name, what, who, price in SCOUTS)
+    return ''.join(f'''<li{' class="now"' if price else ''}><label class="scout"><input type="checkbox" name="{slug}" data-price="{price or 0}" data-who="{who}"{' checked' if slug in FIRST_PICKS else ''}>{mark(slug)}<b>{name}</b><span>{what}</span><strong>{f'Ready now. ${price} a month' if price else 'Coming soon'}</strong></label></li>''' for slug, name, what, who, price in SCOUTS)
 
 
 def price_list():

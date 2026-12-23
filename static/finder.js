@@ -1,6 +1,6 @@
 // Choosing scouts on the home page: who it's for sets a first pick, and the price follows the choices.
 const boxes = [...document.querySelectorAll('#scouts input')], start = document.getElementById('start')
-const FIRST = { biz: ['bids', 'prices'], me: ['jobs', 'trends', 'recalls'] }
+const FIRST = { biz: ['bids'], me: ['jobs', 'trends', 'recalls'] }
 
 const total = () => {
   const picked = boxes.filter(box => box.checked), cost = picked.reduce((sum, box) => sum + Number(box.dataset.price), 0)
