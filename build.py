@@ -21,19 +21,12 @@ from trades import STATES, TRADES, listed
 
 HERE = Path(__file__).resolve().parent
 SITE = os.environ.get('SITE_URL', 'https://scoutkit.tools')
+APP = '#how'  # Where Get started goes. The app has no public address yet.
 DAYS = 30
 STALE_DAYS = 6  # longer than any holiday weekend
 STORE = 'https://apify.com/scoutkit/sam-gov-bid-matching'
 STAGE = {'Solicitation': 'Taking bids', 'Combined Synopsis/Solicitation': 'Taking bids', 'Presolicitation': 'Coming soon', 'Sources Sought': 'Looking for sellers'}
 FIRST = 'janitorial'
-SMALL = 250_000
-TIME = 17 # days: SAM.gov asks for at least 10 business days
-FIRST_PAID = ('construction', 'electrical', 'janitorial', 'landscaping')
-FIRST_LOOK = ('janitorial', 'electrical', 'landscaping', 'pest-control')
-# The home page headline: "We help cleaners in Ohio win government contracts."
-WHO = {'construction': 'builders', 'electrical': 'electricians', 'hvac-plumbing': 'plumbers and HVAC firms', 'roofing': 'roofers', 'janitorial': 'cleaners', 'landscaping': 'landscapers', 'facilities-maintenance': 'building maintenance firms',
-       'pest-control': 'pest control firms', 'waste': 'waste haulers', 'security-guards': 'security firms', 'it-services': 'IT firms', 'engineering': 'engineers and surveyors', 'consulting': 'consultants', 'training': 'trainers',
-       'healthcare-services': 'health care firms', 'medical-supplies': 'medical suppliers', 'food': 'food suppliers', 'furniture': 'furniture sellers', 'equipment-repair': 'equipment repairers', 'vehicle-repair': 'mechanics', 'trucking': 'truckers'}
 PAY = 'https://buy.stripe.com/9B66oH4Aa5Dgexj52L3Ru00'  # the live Stripe payment link, $99 once
 KIT_DAYS = 7  # a day to make the kit, and time left to use it
 HIRING = ('Ramp', 'https://api.ashbyhq.com/posting-api/job-board/ramp')
@@ -171,12 +164,6 @@ def won_by(deal):
     return ', '.join(filter(None, [deal['winner'], deal['agency'], STATES.get(deal['state']), f"{date.fromisoformat(deal['on']):%B %Y}"]))
 
 
-def small_awards(data):
-    """For each trade: the newest contracts a small firm could picture doing, under $250,000. The Defense Department is left out, as in the app."""
-    return {slug: [{'title': calm(deal['title']), 'amount': deal['amount'], 'won': '. '.join(filter(None, [deal['agency'], STATES.get(deal['state'], ''), f"{date.fromisoformat(deal['on']):%B %Y}"])), 'on': deal['on'], 'url': deal['url']}
-                   for deal in deals if deal['amount'] < SMALL and 'Defense' not in deal['agency']] for slug, deals in data['sold'].items()}
-
-
 def open_kits(now):
     """Jobs with a Bid Kit that a buyer still has time for: two days or more, soonest first."""
     kits = json.loads((HERE / 'kits.json').read_text())
@@ -204,57 +191,8 @@ def kit_page(kit):
     return layout(f"{kit['title']}: can you win it?", f"Check for free if your company can bid on this government job in {kit['place']}.", f"kits/{kit['slug']}/", body, '/kits/')
 
 
-PLAIN = {name.upper() for name in STATES.values()} | set('TRIM LAKE WARM PARK ROOF WORK AREA SNOW TREE WITH FROM SITE ROAD CARE BASE FIRE DOOR WALL PUMP BOAT DOCK FOOD MEAT MILK FISH SEED FEED LAND TOWN CITY REAL GATE BATH HOSE TIRE TANK WELL LAWN MOVE NEW'.split())
-
-
-WHOLE = {'NFH': 'NATIONAL FISH HATCHERY', 'NWR': 'National Wildlife Refuge', 'QTRS': 'QUARTERS'}
-
-
-def calm(title):
-    """Agencies shout some titles in capitals. Short words stay as they are, since many are abbreviations."""
-    title = re.sub(r'^(?:\d{4,}\s+(?:[A-Z]{4}\s+)?|SERVICE - |- )|\s*\([A-Z]{2,6}\)|\s+\([^)]*$|[ -]+amended\.?$|\.$', '', title, flags=re.I if 'mended' in title.lower() else 0).strip(' -') or title
-    title = re.sub(r'\b(?:NFH|NWR|QTRS)\b', lambda word: WHOLE[word[0]], title)
-    if not title.isupper():
-        return title
-    return re.sub(r"[A-Z']{2,}", lambda word: word[0].lower() if word[0] in ('AND', 'FOR', 'THE', 'OF', 'IN', 'AT', 'TO', 'ON') else word[0].capitalize() if len(word[0]) > 4 or word[0] in PLAIN else word[0], title)
-
-
-def biddable(job):
-    """What the home page shows: open for bids, and not the Defense Department, which the app leaves out."""
-    return not job['stage'] and 'Defense' not in job['agency']
-
-
-def saved_for(job):
-    return job['reserved'] and f"Only {'small firms' if job['reserved'] == 'small business' else job['reserved']} can bid"
-
-
-def home_item(job):
-    due = datetime.fromisoformat(job['due'])
-    meta = '. '.join(filter(None, [job['agency'], STATES.get(job['state'], ''), saved_for(job)]))
-    return f"""<li><a href="{link(job['url'])}"><b>{escape(calm(job['title']))}</b><span>{escape(meta)}</span><time>Due {due:%b} {due.day}</time></a></li>"""
-
-
-def paid_item(deal):
-    return f"""<li><a href="{link(deal['url'])}" target="_blank" rel="noopener"><strong>{money(deal['amount'])}</strong><b>{escape(deal['title'])}</b><span>{escape(deal['won'])}</span></a></li>"""
-
-
-def home(data):
-    trades = {slug: [job for job in jobs if biddable(job)] for slug, jobs in data['trades'].items()}
-    every = {job['url']: job for jobs in trades.values() for job in jobs}.values()
-    # One from each trade a small firm often starts in, with time for a newcomer to sign up on SAM.gov first.
-    first = sorted(filter(None, [next((job for job in trades[slug] if job['left'] >= TIME and job['state'] and job['reserved'] in ('', 'small business')), None) for slug in FIRST_LOOK]), key=lambda job: job['due'])
-    first += sorted((job for job in every if job['left'] >= 7 and job['state'] and job['reserved'] in ('', 'small business') and job not in first), key=lambda job: (job['left'] < TIME, not job['reserved'], job['due']))[:max(0, 4 - len(first))]
-    awards = small_awards(data)
-    month = f"{data['day'] - timedelta(days=30):%Y-%m-%d}"
-    lately = {deal['url']: deal for deals in awards.values() for deal in deals if deal['on'] >= month}
-    paid = sorted((awards[slug][0] for slug, *_ in TRADES if awards[slug] and awards[slug][0]['on'] >= month and slug in FIRST_PAID), key=lambda deal: deal['amount'])[:4]
-    saved = sum(job['reserved'] == 'small business' for job in every)
-    used = {job['state'] for job in every if job['state']}
-    return fill({
-        'site': SITE, 'description': 'Find a government contract that fits your work. We read it, write the bid with you, and check it before you send it.',
-        'trades': ''.join(f'<option value="{slug}">{WHO[slug]}</option>' for slug, *_ in TRADES), 'states': ''.join(f'<option value="{code}">{name}</option>' for code, name in STATES.items() if code in used),
-        'count': f'{len(every)} open right now. On {saved} of them, only small firms can bid.', 'paid': ''.join(map(paid_item, paid)), 'lately': str(len(lately)), 'next': home_item(first[-1]) if first else '', 'jobs': ''.join(home_item(job) for job in first), 'day': f"{data['day']:%B} {data['day'].day}",
-    }, HERE / 'home.html')
+def home():
+    return fill({'site': SITE, 'start': APP, 'description': 'ScoutKit finds government contracts that fit your firm, writes the bid with you, and checks it before you send it.'}, HERE / 'home.html')
 
 
 def trade_page(data, slug, name, search):
@@ -306,7 +244,7 @@ def contracts_page(data, places):
 def pages(data, hired, kits=()):
     """Every page of the site by its address."""
     places = {code: jobs for code, jobs in by_state(data).items() if len(jobs) > 2}
-    made = {'': home(data), 'contracts/': contracts_page(data, places), 'government/': page(data)}
+    made = {'': home(), 'contracts/': contracts_page(data, places), 'government/': page(data)}
     for slug, name, _, search in TRADES:
         made[f'contracts/{slug}/'] = trade_page(data, slug, name, search)
     for code, jobs in places.items():
@@ -337,8 +275,7 @@ def main():
     for path, html in made.items():
         (out / path).mkdir(parents=True, exist_ok=True)
         (out / path / 'index.html').write_text(html)
-    (out / 'contracts.json').write_text(json.dumps({slug: [{**{name: value for name, value in job.items() if value and name != 'left'}, 'title': calm(job['title'])} for job in jobs] for slug, jobs in data['trades'].items()}, ensure_ascii=False, separators=(',', ':')))
-    (out / 'prices.json').write_text(json.dumps({slug: deals[:4] for slug, deals in small_awards(data).items()}, ensure_ascii=False, separators=(',', ':')))
+    (out / 'contracts.json').write_text(json.dumps({slug: [{name: value for name, value in job.items() if value and name != 'left'} for job in jobs] for slug, jobs in data['trades'].items()}, ensure_ascii=False, separators=(',', ':')))
     (out / 'CNAME').write_text(SITE.removeprefix('https://') + '\n')
     (out / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n')
     links = ''.join(f'<url><loc>{SITE}/{path}</loc><lastmod>{now:%Y-%m-%d}</lastmod></url>' for path in made)
