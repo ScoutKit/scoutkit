@@ -80,11 +80,13 @@ def test_internal_links_lead_somewhere():
     assert links <= set(made), links - set(made)
 
 
-def test_past_prices_say_when_there_are_too_few():
-    award = {'type': 'Award Notice', 'naics': '561720', 'awardedOn': '2026-12-01'}
-    few, many = ([row(f'Job {n}', amount=str(1000 * n), **award) for n in range(1, size)] for size in (3, 7))
-    assert 'only a few' in build.past_prices(build.facts(few, NOW))['janitorial']['half']
-    assert 'less than $3,500' in build.past_prices(build.facts(many, NOW))['janitorial']['half']
+def test_home_page_shows_only_contracts_the_app_can_help_with():
+    interior = {'department': 'INTERIOR, DEPARTMENT OF THE', 'naics': '561720', 'state': 'CO', 'setAside': 'Small Business Set Aside'}
+    award = {**interior, 'type': 'Award Notice', 'awardedOn': '2026-12-10'}
+    rows = [row('CLEAN THE LODGE AT EAGLE', **interior), row('Army floors', naics='561720'), row('Not open yet', **{**interior, 'type': 'Sources Sought'}), row('Small win', amount='49380', **award), row('Huge win', amount='9000000', **award)]
+    html = build.home(build.facts(rows, NOW))
+    assert '1 open right now. 1 is saved' in html and 'Clean the Lodge at Eagle' in html and '$49,380' in html
+    assert not any(word in html for word in ('Army floors', 'Not open yet', 'Huge win', '{{'))
 
 
 def test_a_kit_disappears_before_its_job_closes_and_its_text_is_safe(tmp_path, monkeypatch):
