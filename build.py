@@ -27,6 +27,7 @@ STORE = 'https://apify.com/scoutkit/sam-gov-bid-matching'
 STAGE = {'Solicitation': 'Taking bids', 'Combined Synopsis/Solicitation': 'Taking bids', 'Presolicitation': 'Coming soon', 'Sources Sought': 'Looking for sellers'}
 FIRST = 'janitorial'
 SMALL = 250_000
+TIME = 17 # days: SAM.gov asks for at least 10 business days
 FIRST_PAID = ('construction', 'electrical', 'janitorial', 'landscaping')
 FIRST_LOOK = ('janitorial', 'electrical', 'landscaping', 'pest-control')
 # The home page headline: "We help cleaners in Ohio win government contracts."
@@ -203,11 +204,16 @@ def kit_page(kit):
     return layout(f"{kit['title']}: can you win it?", f"Check for free if your company can bid on this government job in {kit['place']}.", f"kits/{kit['slug']}/", body, '/kits/')
 
 
-PLAIN = {name.upper() for name in STATES.values()} | set('LAKE WARM PARK ROOF WORK AREA SNOW TREE WITH FROM SITE ROAD CARE BASE FIRE DOOR WALL PUMP BOAT DOCK FOOD MEAT MILK FISH SEED FEED LAND TOWN CITY REAL GATE BATH HOSE TIRE TANK WELL LAWN MOVE NEW'.split())
+PLAIN = {name.upper() for name in STATES.values()} | set('TRIM LAKE WARM PARK ROOF WORK AREA SNOW TREE WITH FROM SITE ROAD CARE BASE FIRE DOOR WALL PUMP BOAT DOCK FOOD MEAT MILK FISH SEED FEED LAND TOWN CITY REAL GATE BATH HOSE TIRE TANK WELL LAWN MOVE NEW'.split())
+
+
+WHOLE = {'NFH': 'NATIONAL FISH HATCHERY', 'NWR': 'National Wildlife Refuge', 'QTRS': 'QUARTERS'}
 
 
 def calm(title):
     """Agencies shout some titles in capitals. Short words stay as they are, since many are abbreviations."""
+    title = re.sub(r'^(?:\d{4,}\s+(?:[A-Z]{4}\s+)?|SERVICE - |- )|\s*\([A-Z]{2,6}\)|\s+\([^)]*$|[ -]+amended\.?$|\.$', '', title, flags=re.I if 'mended' in title.lower() else 0).strip(' -') or title
+    title = re.sub(r'\b(?:NFH|NWR|QTRS)\b', lambda word: WHOLE[word[0]], title)
     if not title.isupper():
         return title
     return re.sub(r"[A-Z']{2,}", lambda word: word[0].lower() if word[0] in ('AND', 'FOR', 'THE', 'OF', 'IN', 'AT', 'TO', 'ON') else word[0].capitalize() if len(word[0]) > 4 or word[0] in PLAIN else word[0], title)
@@ -219,13 +225,13 @@ def biddable(job):
 
 
 def saved_for(job):
-    return job['reserved'] and f"Saved for {'small firms' if job['reserved'] == 'small business' else job['reserved']}"
+    return job['reserved'] and f"Only {'small firms' if job['reserved'] == 'small business' else job['reserved']} can bid"
 
 
 def home_item(job):
     due = datetime.fromisoformat(job['due'])
     meta = '. '.join(filter(None, [job['agency'], STATES.get(job['state'], ''), saved_for(job)]))
-    return f"""<li><a href="{link(job['url'])}" target="_blank" rel="noopener"><b>{escape(calm(job['title']))}</b><span>{escape(meta)}</span><time>Due {due:%b} {due.day}</time></a></li>"""
+    return f"""<li><a href="{link(job['url'])}"><b>{escape(calm(job['title']))}</b><span>{escape(meta)}</span><time>Due {due:%b} {due.day}</time></a></li>"""
 
 
 def paid_item(deal):
@@ -235,8 +241,9 @@ def paid_item(deal):
 def home(data):
     trades = {slug: [job for job in jobs if biddable(job)] for slug, jobs in data['trades'].items()}
     every = {job['url']: job for jobs in trades.values() for job in jobs}.values()
-    # One from each trade a small firm often starts in, with a week or more to go.
-    first = sorted(filter(None, [next((job for job in trades[slug] if job['left'] >= 7 and job['state'] and job['reserved'] in ('', 'small business')), None) for slug in FIRST_LOOK]), key=lambda job: job['due'])
+    # One from each trade a small firm often starts in, with time for a newcomer to sign up on SAM.gov first.
+    first = sorted(filter(None, [next((job for job in trades[slug] if job['left'] >= TIME and job['state'] and job['reserved'] in ('', 'small business')), None) for slug in FIRST_LOOK]), key=lambda job: job['due'])
+    first += sorted((job for job in every if job['left'] >= 7 and job['state'] and job['reserved'] in ('', 'small business') and job not in first), key=lambda job: (job['left'] < TIME, not job['reserved'], job['due']))[:max(0, 4 - len(first))]
     awards = small_awards(data)
     month = f"{data['day'] - timedelta(days=30):%Y-%m-%d}"
     lately = {deal['url']: deal for deals in awards.values() for deal in deals if deal['on'] >= month}
@@ -246,7 +253,7 @@ def home(data):
     return fill({
         'site': SITE, 'description': 'Find a government contract that fits your work. We read it, write the bid with you, and check it before you send it.',
         'trades': ''.join(f'<option value="{slug}">{WHO[slug]}</option>' for slug, *_ in TRADES), 'states': ''.join(f'<option value="{code}">{name}</option>' for code, name in STATES.items() if code in used),
-        'count': f'{len(every)} open right now. {saved} {"is" if saved == 1 else "are"} saved for small firms.', 'paid': ''.join(map(paid_item, paid)), 'lately': str(len(lately)), 'next': home_item(first[-1]) if first else '', 'jobs': ''.join(home_item(job) for job in first), 'day': f"{data['day']:%B} {data['day'].day}",
+        'count': f'{len(every)} open right now. On {saved} of them, only small firms can bid.', 'paid': ''.join(map(paid_item, paid)), 'lately': str(len(lately)), 'next': home_item(first[-1]) if first else '', 'jobs': ''.join(home_item(job) for job in first), 'day': f"{data['day']:%B} {data['day'].day}",
     }, HERE / 'home.html')
 
 

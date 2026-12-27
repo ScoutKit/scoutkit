@@ -85,7 +85,7 @@ def test_home_page_shows_only_contracts_the_app_can_help_with():
     award = {**interior, 'type': 'Award Notice', 'awardedOn': '2026-12-10'}
     rows = [row('CLEAN THE LODGE AT EAGLE', **interior), row('Army floors', naics='561720'), row('Not open yet', **{**interior, 'type': 'Sources Sought'}), row('Small win', amount='49380', **award), row('Huge win', amount='9000000', **award)]
     html = build.home(build.facts(rows, NOW))
-    assert '1 open right now. 1 is saved' in html and 'Clean the Lodge at Eagle' in html and '$49,380' in html
+    assert '1 open right now. On 1 of them, only small firms' in html and 'Clean the Lodge at Eagle' in html and '$49,380' in html
     assert not any(word in html for word in ('Army floors', 'Not open yet', 'Huge win', '{{'))
 
 
