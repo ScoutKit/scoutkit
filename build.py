@@ -21,7 +21,7 @@ from trades import STATES, TRADES, listed
 
 HERE = Path(__file__).resolve().parent
 SITE = os.environ.get('SITE_URL', 'https://scoutkit.tools')
-APP = '#how'  # Where Get started goes. The app has no public address yet.
+APP = '#kit'  # until the app has a public address
 DAYS = 30
 STALE_DAYS = 6  # longer than any holiday weekend
 STORE = 'https://apify.com/scoutkit/sam-gov-bid-matching'
