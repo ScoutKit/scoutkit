@@ -112,7 +112,7 @@ const draw = (move = true) => {
   if (S.page && !['fits', 'price'].includes(S.page) && !S.job) S.page = 'fits'
   const on = !!S.page
   $('home').hidden = on; app.hidden = !on; document.body.classList.toggle('in', on)
-  if (!on) { top.innerHTML = logo; bar.hidden = true; trade.value = S.trade; state.value = S.state; sync(); return }
+  if (!on) { top.innerHTML = logo; bar.hidden = true; trade.value = S.trade; state.value = S.state; return }
   const [html, buttons] = PAGES[S.page](), n = STEP[S.page]
   top.innerHTML = `<button class="back" data-back aria-label="Back">${BACK}</button><span class="for">${S.page === 'fits' ? safe([option(trade, S.trade), option(state, S.state)].join(', ')) : S.job ? safe(title(S.job)) : 'Price planner'}</span><span class="steps" role="img" aria-label="Step ${n} of 4">${[1, 2, 3, 4].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`
   app.innerHTML = html; bar.innerHTML = buttons ?? ''; bar.hidden = !buttons
@@ -134,9 +134,10 @@ $('start').addEventListener('submit', async event => {
 addEventListener('click', async event => {
   const at = event.target.closest('button'); if (!at) return
   const d = at.dataset
-  if (d.says) { at.ariaPressed = at.ariaPressed !== 'true'; return judge() }
+  if (d.tab) return show(d.tab, at.role !== 'tab')
+  if (d.says) { at.ariaChecked = at.ariaChecked !== 'true'; S.said[d.says === 'small' ? 'size' : d.says] = at.ariaChecked === 'true' ? 'yes' : 'no'; keep(); return judge() }
   if (d.end) { for (const one of at.parentNode.children) one.ariaPressed = one === at; $('after').innerHTML = AFTER[d.end].map(text => `<li>${text}</li>`).join(''); return }
-  if (at.id === 'sign') { const on = at.ariaPressed !== 'true'; at.ariaPressed = on; $('sign-is').textContent = on ? 'Signed. Ready to send.' : 'Missing. Tap to sign.'; return }
+  if (at.id === 'sign') { const on = $('sign-is').className === 'no'; $('sign-is').className = on ? 'ok' : 'no'; $('sign-is').innerHTML = on ? `${document.querySelector('#v-check .ok svg').outerHTML}Ready` : 'Missing'; $('ready').textContent = on ? 'Ready to send.' : 'One thing to fix.'; at.textContent = on ? 'Start over' : 'Add the signature'; return }
   if ('back' in d) return history.back()
   if ('more' in d) { const from = S.shown; S.shown += 5; keep(); draw(false); app.querySelectorAll('.rows button')[from]?.focus(); return }
   if (d.job) { S.job = fits().list.find(job => job.url === d.job); return go('compare') }
@@ -145,17 +146,18 @@ addEventListener('click', async event => {
   if (d.go === 'pay') { told = true; draw(false); app.querySelector('.told').scrollIntoView({ block: 'center' }); return }
   if (d.go === 'home') return go('')
   if (d.go === 'write' && !cost()) { app.querySelector('[data-cost]').focus(); $('sum').scrollIntoView({ block: 'center' }); return }
-  if (d.go) go(d.go)
+  if (d.go) { if (d.go === 'price' && !S.page) S.job = null; go(d.go) }
 })
 // The tools you can try on the home page.
 const AFTER = { won: ['Send proof of insurance', 'Know what to do before day one', 'Set up how you get paid'], lost: ['Ask the buyer why', 'Look up who won, and their price', 'Use it on your next bid'] }
-const judge = () => { const open = document.querySelectorAll('#says [aria-pressed=false]').length; $('verdict').textContent = open ? `${['', 'One thing', 'Two things', 'Three things', 'Four things'][open]} to sort out first.` : 'This looks like a good fit.' }
-const plan = () => { const cost = amount($('p-cost').value), keep = +$('p-keep').value; $('p-is').textContent = `${keep}%`; $('p-keep').style.setProperty('--at', `${keep / 40 * 100}%`); $('p-price').textContent = cost > 0 ? usd(cost / (1 - keep / 100)) : '$0' }
-const named = box => { const text = box.selectedOptions[0].textContent; return box === state && box.value || /^(IT|HVAC)/.test(text) ? text : text.toLowerCase() }
-const sync = () => { $('trade-is').textContent = named(trade); $('state-is').textContent = named(state) }
-for (const box of [trade, state]) box.addEventListener('change', sync)
-$('p-cost').addEventListener('blur', event => { const cost = amount(event.target.value); event.target.value = cost > 0 ? Math.round(cost).toLocaleString('en-US') : '0'; plan() })
+const judge = () => { const open = document.querySelectorAll('#says [aria-checked=false]').length; $('verdict').textContent = open ? `${['', 'One thing', 'Two things', 'Three things'][open]} to sort out first.` : 'You look ready to bid.' }
+const plan = () => { const cost = amount($('p-cost').value) || 0, keep = +$('p-keep').value, price = cost / (1 - keep / 100); $('p-is').textContent = `${usd(price - cost)}, or ${keep}%`; $('p-keep').style.setProperty('--at', `${keep / 40 * 100}%`); $('p-split').style.setProperty('--cut', `${100 - keep}fr ${keep}fr`); $('p-price').textContent = usd(price) }
+$('p-cost').addEventListener('blur', event => { event.target.value = Math.round(amount(event.target.value) || 0).toLocaleString('en-US'); plan() })
 for (const id of ['p-cost', 'p-keep']) $(id).addEventListener('input', plan)
+const tabs = [...document.querySelectorAll('[role=tab]')]
+const show = (name, move) => { for (const tab of tabs) { const on = tab.dataset.tab === name; tab.ariaSelected = on; tab.tabIndex = on ? 0 : -1; $(`v-${tab.dataset.tab}`).classList.toggle('on', on); if (on && move) tab.focus() } }
+document.querySelector('.tabs').addEventListener('keydown', event => { const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]; if (!by) return; event.preventDefault(); show(tabs[(tabs.indexOf(event.target.closest('[role=tab]')) + by + tabs.length) % tabs.length].dataset.tab, true) })
+addEventListener('input', plan)
 // The highlighter runs once, when the contract comes into view.
 const law = $('law')
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { law.classList.add('wait'); new IntersectionObserver((seen, watch) => { if (seen.some(one => one.isIntersecting)) { law.classList.remove('wait'); watch.disconnect() } }, { threshold: .45 }).observe(law) }
