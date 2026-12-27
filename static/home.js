@@ -101,23 +101,10 @@ const PAGES = {
   },
   price: () => [`${h1('What should you charge?')}<p class="lead">Add what the whole job would cost you. A guess is fine.</p>
     <div class="costs">${[['people', 'Pay for people'], ['supplies', 'Supplies'], ['other', 'Everything else']].map(([key, text]) => `<label>${text}<span class="cash"><input inputmode="decimal" autocomplete="off" data-cost="${key}" value="${safe(S.costs[key])}"></span></label>`).join('')}</div>
-    <label class="keep">How much of the price you keep: <span id="part">${S.keep}%</span><input type="range" id="keep" min="0" max="40" value="${S.keep}"></label><div class="sum" id="sum" aria-live="polite">${sum()}</div>`, S.job ? button('Next', 'write') : button('Find a contract', 'home')],
+    <label class="keep">How much of the price you keep: <span id="part">${S.keep}%</span><input type="range" id="keep" min="0" max="40" value="${S.keep}" style="--at:${S.keep / 40 * 100}%"></label><div class="sum" id="sum" aria-live="polite">${sum()}</div>`, S.job ? button('Next', 'write') : button('Find a contract', 'home')],
   write: () => [`${h1('Ready to have your bid written?')}<p class="lead">${safe(title(S.job))}${cost() ? `, at <mark>${usd(price())}</mark>` : ''}</p>
     <ul class="side">${[['The whole bid', 'In Word and PDF, ready for you to read and sign.'], ['The main government forms', 'Filled in with your details.'], ['A final check', 'We look for missing forms, prices and signatures before you send.'], ['Help after the result', 'Learn why you won or lost, and use it next time.']].map(([a, b]) => `<li>${TICK}<div><b>${a}</b><span class="soft">${b}</span></div></li>`).join('')}</ul>
     <p class="mid">$99 once, for this contract. No subscription.</p>${told ? '<p class="told mid" role="status">Bid writing isn\'t open yet, so nothing was charged.</p>' : ''}`, button('Write my bid', 'pay')],
-}
-// The three tools after this one, borrowed from their cards.
-const discover = panel => {
-  const cards = [...document.querySelectorAll('.card')], from = cards.findIndex(card => `d-${card.querySelector('button').dataset.open}` === panel.id)
-  panel.querySelector('.next ul').replaceChildren(...[1, 2, 3].map(step => {
-    const card = cards[(from + step) % cards.length], item = document.createElement('li'), go = document.createElement('button'), art = card.querySelector('.art').cloneNode(true)
-    art.querySelector('.wave')?.remove()
-    const [name, text] = [card.querySelector('h3').firstChild.textContent.trim().replace('.', ''), card.querySelector('h3 span').textContent]
-    go.dataset.open = card.querySelector('button').dataset.open
-    go.innerHTML = `<span>${text}</span><b>${name}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></b>`
-    go.prepend(art); item.append(go)
-    return item
-  }))
 }
 const STEP = { fits: 1, compare: 2, price: 3, write: 4 }
 
@@ -125,7 +112,7 @@ const draw = (move = true) => {
   if (S.page && !['fits', 'price'].includes(S.page) && !S.job) S.page = 'fits'
   const on = !!S.page
   $('home').hidden = on; app.hidden = !on; document.body.classList.toggle('in', on)
-  if (!on) { top.innerHTML = logo; bar.hidden = true; trade.value = S.trade; state.value = S.state; return }
+  if (!on) { top.innerHTML = logo; bar.hidden = true; trade.value = S.trade; state.value = S.state; sync(); return }
   const [html, buttons] = PAGES[S.page](), n = STEP[S.page]
   top.innerHTML = `<button class="back" data-back aria-label="Back">${BACK}</button><span class="for">${S.page === 'fits' ? safe([option(trade, S.trade), option(state, S.state)].join(', ')) : S.job ? safe(title(S.job)) : 'Price planner'}</span><span class="steps" role="img" aria-label="Step ${n} of 4">${[1, 2, 3, 4].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`
   app.innerHTML = html; bar.innerHTML = buttons ?? ''; bar.hidden = !buttons
@@ -147,18 +134,9 @@ $('start').addEventListener('submit', async event => {
 addEventListener('click', async event => {
   const at = event.target.closest('button'); if (!at) return
   const d = at.dataset
-  if (d.open) {
-    at.closest('dialog')?.close()
-    const panel = $(`d-${d.open}`)
-    discover(panel); panel.showModal(); panel.scrollTop = 0
-    return
-  }
-  if ('close' in d) return at.closest('dialog').close()
-  if (d.try) {
-    at.closest('dialog').close()
-    if (d.try === 'price') { S.job = null; return go('price') }
-    $('start').scrollIntoView({ block: 'center' }); return trade.focus({ preventScroll: true })
-  }
+  if (d.says) { at.ariaPressed = at.ariaPressed !== 'true'; return judge() }
+  if (d.end) { for (const one of at.parentNode.children) one.ariaPressed = one === at; $('after').innerHTML = AFTER[d.end].map(text => `<li>${text}</li>`).join(''); return }
+  if (at.id === 'sign') { const on = at.ariaPressed !== 'true'; at.ariaPressed = on; $('sign-is').textContent = on ? 'Signed. Ready to send.' : 'Missing. Tap to sign.'; return }
   if ('back' in d) return history.back()
   if ('more' in d) { const from = S.shown; S.shown += 5; keep(); draw(false); app.querySelectorAll('.rows button')[from]?.focus(); return }
   if (d.job) { S.job = fits().list.find(job => job.url === d.job); return go('compare') }
@@ -169,12 +147,22 @@ addEventListener('click', async event => {
   if (d.go === 'write' && !cost()) { app.querySelector('[data-cost]').focus(); $('sum').scrollIntoView({ block: 'center' }); return }
   if (d.go) go(d.go)
 })
-// A click beside an open panel closes it.
-for (const panel of document.querySelectorAll('dialog')) panel.addEventListener('click', event => { if (event.target !== panel) return; const box = panel.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) panel.close() })
+// The tools you can try on the home page.
+const AFTER = { won: ['Send proof of insurance', 'Know what to do before day one', 'Set up how you get paid'], lost: ['Ask the buyer why', 'Look up who won, and their price', 'Use it on your next bid'] }
+const judge = () => { const open = document.querySelectorAll('#says [aria-pressed=false]').length; $('verdict').textContent = open ? `${['', 'One thing', 'Two things', 'Three things', 'Four things'][open]} to sort out first.` : 'This looks like a good fit.' }
+const plan = () => { const cost = amount($('p-cost').value), keep = +$('p-keep').value; $('p-is').textContent = `${keep}%`; $('p-keep').style.setProperty('--at', `${keep / 40 * 100}%`); $('p-price').textContent = cost > 0 ? usd(cost / (1 - keep / 100)) : '$0' }
+const named = box => { const text = box.selectedOptions[0].textContent; return box === state && box.value || /^(IT|HVAC)/.test(text) ? text : text.toLowerCase() }
+const sync = () => { $('trade-is').textContent = named(trade); $('state-is').textContent = named(state) }
+for (const box of [trade, state]) box.addEventListener('change', sync)
+$('p-cost').addEventListener('blur', event => { const cost = amount(event.target.value); event.target.value = cost > 0 ? Math.round(cost).toLocaleString('en-US') : '0'; plan() })
+for (const id of ['p-cost', 'p-keep']) $(id).addEventListener('input', plan)
+// The highlighter runs once, when the contract comes into view.
+const law = $('law')
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { law.classList.add('wait'); new IntersectionObserver((seen, watch) => { if (seen.some(one => one.isIntersecting)) { law.classList.remove('wait'); watch.disconnect() } }, { threshold: .45 }).observe(law) }
 addEventListener('input', event => {
   const at = event.target
   if (at.dataset.cost) S.costs[at.dataset.cost] = at.value
-  else if (at.id === 'keep') { S.keep = +at.value; $('part').textContent = `${S.keep}%` }
+  else if (at.id === 'keep') { S.keep = +at.value; $('part').textContent = `${S.keep}%`; at.style.setProperty('--at', `${S.keep / 40 * 100}%`) }
   else return
   keep(); $('sum').innerHTML = sum()
 })
