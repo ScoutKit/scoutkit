@@ -1,40 +1,177 @@
-// The kit on the home page: picking a tool opens its page in the example dashboard. Everything shown is made up.
-const $ = id => document.getElementById(id), all = query => [...document.querySelectorAll(query)]
-const kit = $('kit'), money = amount => '$' + amount.toLocaleString('en-US')
+// The free tools: what fits, how you compare, what to charge. Paying comes last, when they want the bid written.
+const DAY = 864e5, $ = id => document.getElementById(id)
+const app = $('app'), bar = $('bar'), top = $('top'), logo = top.innerHTML, trade = $('trade'), state = $('state')
+const safe = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+const usd = n => `$${Math.round(n).toLocaleString('en-US')}`
+const icon = path => `<svg viewBox="0 0 22 22" aria-hidden="true">${path}</svg>`
+const BACK = '<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 4.5 7 11l6.5 6.5"/></svg>'
+const TICK = icon('<path d="m4 11.500 4.800 4.800L18 6"/>'), TODO = icon('<circle cx="11" cy="11" r="8"/><path d="M11 6.500v5M11 15.200v.1"/>')
 
-const open = name => {
-  for (const view of all('.view')) view.hidden = view.id !== 'v-' + name
-  for (const slot of all('.slot')) slot.setAttribute('aria-pressed', slot.dataset.open === name)
-  for (const item of all('.side button')) item.toggleAttribute('aria-current', item.dataset.open === name)
-  document.querySelector('.back').hidden = name === 'home'
+const fresh = () => ({ page: '', trade: '', state: '', job: null, q: 0, said: {}, costs: { people: '', supplies: '', other: '' }, keep: 15, shown: 5 })
+let S = fresh(), jobs, told = false
+try { S = { ...S, ...JSON.parse(sessionStorage.getItem('scoutkit')) } } catch {}
+const keep = () => { try { sessionStorage.setItem('scoutkit', JSON.stringify(S)) } catch {} }
+
+const load = async () => {
+  if (jobs) return
+  const here = $('contracts')
+  let data
+  if (here) data = JSON.parse(here.textContent)
+  else { const answer = await fetch('/contracts.json'); if (!answer.ok) throw new Error(answer.status); data = await answer.json() }
+  jobs = data
 }
-for (const item of all('[data-open]')) item.addEventListener('click', () => {
-  const again = item.matches('.slot[aria-pressed=true]')
-  kit.classList.add('picked')
-  open(again ? 'home' : item.dataset.open)
-  if (innerWidth <= 700) kit.scrollIntoView()
-})
-open('home')
 
-const press = (group, on) => { for (const each of group) each.setAttribute('aria-pressed', each === on) }
-const answers = all('[data-answer]'), crews = all('[data-crew]')
-for (const each of answers) each.addEventListener('click', () => {
-  press(answers, each)
-  $('verdict').textContent = each.dataset.answer === 'yes' ? 'It looks like you can bid. You meet all 4 of their must-haves.' : "Skip this one. They ask for that, and the bid would cost you days of work."
-})
-for (const each of crews) each.addEventListener('click', () => { press(crews, each); $('crew').textContent = each.dataset.crew; $('v-write').querySelector('h2').textContent = 'Your bid is written' })
+// SAM.gov asks for at least 10 business days. Two more leave time to send the bid.
+const workdays = due => { let n = 0; for (let on = Date.now() + DAY; on < new Date(due); on += DAY) n += new Date(on).getDay() % 6 > 0; return n }
+const enough = job => workdays(job.due) >= 12
+const option = (box, value) => [...box.options].find(one => one.value === value)?.textContent ?? ''
+const date = due => new Date(`${due.slice(0, 10)}T12:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
+const LOW = new Set('a an and at by for from in of on or the to with'.split(' ')), CAPS = new Set('IT HVAC VA US USA USDA FAA USCG NPS BIA BLM FBI DHS CBP ICE IRS GSA NASA NOAA EPA FEMA USGS IDIQ BPA VAMC CBOC HQ UPS II III IV LED AC'.split(' '))
+// Agencies often type titles in capitals.
+const title = job => /[a-z]/.test(job.title) ? job.title : job.title.replace(/[A-Z][A-Z']*/g, (word, at) => CAPS.has(word) || !/[AEIOUY]/.test(word) ? word : LOW.has(word.toLowerCase()) && at ? word.toLowerCase() : word[0] + word.slice(1).toLowerCase())
+const where = job => option(state, job.state || '-')
 
-$('slide').addEventListener('input', event => {
-  const price = +event.target.value, keep = price - 3150
-  $('price').textContent = money(price)
-  $('keep').textContent = keep < 0 ? '-' + money(-keep) : money(keep)
-  $('bar').lastElementChild.style.flex = Math.max(keep, 0)
-  $('priced').textContent = keep < 0 ? `Too low. You would lose ${money(-keep)} every visit.` : keep < 300 ? 'Tight. One sick day could wipe this out.' : `This covers your costs and leaves you ${money(keep)} a visit.`
-})
+const fits = () => {
+  const rank = job => (job.reserved && job.reserved !== 'small business' ? 4 : 0) + (job.state ? 0 : 2) + (enough(job) ? 0 : 1)
+  // The Defense Department stays out until we can write those bids.
+  const open = [...new Map(Object.entries(jobs).filter(([slug]) => !S.trade || slug === S.trade).flatMap(([, found]) => found)
+    .filter(job => !job.stage && !job.agency.includes('Defense') && new Date(job.due) - Date.now() > 3 * DAY).map(job => [job.url, job])).values()]
+    .sort((a, b) => rank(a) - rank(b) || new Date(a.due) - new Date(b.due))
+  const near = open.filter(job => !S.state || job.state === S.state)
+  return { near, list: [...near, ...open.filter(job => !near.includes(job))] }
+}
+const about = job => [job.agency, where(job), `due ${date(job.due)}`].filter(Boolean).join(', ')
+const why = job => {
+  const name = option(trade, S.trade), word = /^(IT|HVAC)/.test(name) ? name : name.toLowerCase(), place = where(job), good = []
+  if (S.trade) good.push(`It's <mark>${safe(word)}</mark> work`)
+  if (S.state && job.state === S.state) good.push(good.length ? `in <mark>${safe(place)}</mark>` : `It's in <mark>${safe(place)}</mark>`)
+  const text = good.length ? `${good.join(' ')}. ` : ''
+  return text + (job.reserved === 'small business' ? 'Only small firms can bid.' : job.reserved ? `Only ${safe(job.reserved)} can bid.` : 'Firms of any size can bid.')
+}
 
-$('signed').addEventListener('click', () => {
-  $('sign').className = 'ok'
-  $('signed').hidden = true
-  $('left').textContent = 'Your bid is ready to send'
-  $('ready').textContent = 'Nothing left to fix. Next, we show you where to send it.'
+// What the listing asks for, turned into questions only they can answer.
+const GROUP = { 'service-disabled veterans': 'owned by a service-disabled veteran', veterans: 'owned by a veteran', '8(a) firms': 'in the 8(a) program', 'HUBZone firms': 'HUBZone certified', 'women-owned firms': 'certified as woman-owned', 'Native-owned firms': 'Native-owned' }
+const asks = job => [
+  job.reserved === 'small business' && { id: 'size', ask: 'Is your firm small?', more: 'Most are. The limit depends on the kind of work, and the listing gives it.', name: 'A small firm', no: "Only small firms can bid on this one." },
+  job.reserved && job.reserved !== 'small business' && { id: job.reserved, ask: `Is your firm ${GROUP[job.reserved]}?`, more: 'Only those firms can bid on this one.', name: `A firm ${GROUP[job.reserved]}`, no: 'Only those firms can bid on this one.' },
+  { id: 'sam', ask: 'Are you signed up on SAM.gov?', more: "It's the government's free sign-up for firms that want to bid.", name: 'Signed up on SAM.gov' },
+  job.state && job.state !== S.state && { id: `at-${job.state}`, ask: `Can you do the work in ${where(job)}?`, more: "That's where the listing says the work is.", name: `Able to work in ${where(job)}`, no: `The work is in ${where(job)}.` },
+  { id: 'past', ask: 'Have you done work like this before?', more: 'Work for private customers counts too.', name: 'Work like this before' },
+].filter(Boolean)
+
+const compare = job => {
+  const list = asks(job).map(q => {
+    const said = S.said[q.id]
+    if (said === 'yes') return { ok: true, name: q.name, text: 'You have this.' }
+    if (q.id === 'sam') return { name: q.name, stop: said === 'no' && !enough(job), text: enough(job) ? "Do this first. It's free and takes at least 10 business days." : 'Signing up takes at least 10 business days, and this one is due sooner.' }
+    if (q.id === 'past') return { name: q.name, text: 'Some buyers ask for past work. We look for that before writing.' }
+    return { name: q.name, stop: said === 'no', text: said === 'no' ? q.no : `Check this first. ${q.no}` }
+  })
+  if (S.state && job.state === S.state) list.push({ ok: true, name: `Work in ${where(job)}`, text: "That's where you work." })
+  const stop = list.some(one => one.stop), open = list.filter(one => !one.ok).length
+  return { list: list.sort((a, b) => !!a.ok - !!b.ok), stop, head: stop ? "We'd skip this one." : open ? `${open === 1 ? 'One thing' : `${['', '', 'Two', 'Three', 'Four'][open]} things`} to sort out first.` : 'This looks like a good fit.' }
+}
+
+const cost = () => Object.values(S.costs).reduce((sum, value) => sum + (parseFloat(String(value).replace(/[^\d.]/g, '')) || 0), 0)
+const price = () => cost() / (1 - S.keep / 100)
+const h1 = text => `<h1 tabindex="-1">${text}</h1>`
+const button = (text, go, quiet) => `<button class="btn ${quiet ? 'quiet' : ''}" data-go="${go}">${text}</button>`
+const sum = () => cost() ? `<b>${usd(price())}</b><span>You keep <mark>${usd(price() - cost())}</mark> before taxes.</span>` : '<span class="soft">Add a cost to see your price.</span>'
+
+const PAGES = {
+  fits: () => {
+    const { near, list } = fits(), [best, ...rest] = list, spot = option(state, S.state)
+    if (!best) return [h1('Nothing open for that today.') + '<p class="lead">New ones come out every work day.</p>', button('Try something else', 'home')]
+    const row = job => `<li><button data-job="${safe(job.url)}"><b>${safe(title(job))}</b><span class="soft small">${safe(about(job))}</span></button></li>`
+    return [`${h1(near.length ? "We'd start with this one." : `Nothing open in ${safe(spot)} today.`)}${near.length ? '' : '<p class="lead">This one is somewhere else.</p>'}
+      <button class="first" data-job="${safe(best.url)}"><b>${safe(title(best))}</b><span class="soft">${safe(about(best))}</span><span class="why">${why(best)}</span></button>
+      ${rest.length ? `<h2>${near.length > 1 ? 'More to look at' : 'In other places'}</h2><ul class="rows">${rest.slice(0, S.shown).map(row).join('')}</ul>${rest.length > S.shown ? '<button class="link" data-more>Show five more</button>' : ''}` : ''}`]
+  },
+  compare: () => {
+    const list = asks(S.job), q = list[S.q]
+    if (q) return [`${h1(q.ask)}<p class="lead">${q.more}</p><div class="three">${[['yes', 'Yes'], ['no', 'Not yet'], ['unsure', 'Not sure']].map(([key, text]) => `<button class="btn quiet" data-say="${key}" aria-pressed="${S.said[q.id] === key}">${text}</button>`).join('')}</div>`]
+    const { list: found, stop, head } = compare(S.job)
+    return [`${h1(head)}<p class="lead">Here is how you compare to what they ask for.</p><ul class="side">${found.map(one => `<li class="${one.ok ? '' : 'do'}">${one.ok ? TICK : TODO}<div><b>${safe(one.name)}</b><span class="soft">${safe(one.text)}</span></div></li>`).join('')}</ul>
+      <p class="soft small">This is from the short listing. We read every page before writing your bid.</p><p><a class="link" href="${safe(S.job.url)}" target="_blank" rel="noopener">See it on SAM.gov</a></p>`,
+    stop ? button('Pick another one', 'fits') + button('Plan a price anyway', 'price', 1) : button('Plan my price', 'price')]
+  },
+  price: () => [`${h1('What should you charge?')}<p class="lead">Add what the whole job would cost you. A guess is fine.</p>
+    <div class="costs">${[['people', 'Pay for people'], ['supplies', 'Supplies'], ['other', 'Everything else']].map(([key, text]) => `<label>${text}<span class="cash"><input inputmode="decimal" autocomplete="off" data-cost="${key}" value="${safe(S.costs[key])}"></span></label>`).join('')}</div>
+    <label class="keep">How much of the price you keep: <span id="part">${S.keep}%</span><input type="range" id="keep" min="0" max="40" value="${S.keep}"></label><div class="sum" id="sum" aria-live="polite">${sum()}</div>`, S.job ? button('Next', 'write') : button('Find a contract', 'home')],
+  write: () => [`${h1('Ready to have your bid written?')}<p class="lead">${safe(title(S.job))}${cost() ? `, at <mark>${usd(price())}</mark>` : ''}</p>
+    <ul class="side">${[['The whole bid', 'In Word and PDF, ready for you to read and sign.'], ['The main government forms', 'Filled in with your details.'], ['A final check', 'We look for missing forms, prices and signatures before you send.'], ['Help after the result', 'Learn why you won or lost, and use it next time.']].map(([a, b]) => `<li>${TICK}<div><b>${a}</b><span class="soft">${b}</span></div></li>`).join('')}</ul>
+    <p class="mid">$99 once, for this contract. No subscription.</p>${told ? '<p class="told mid" role="status">Bid writing isn\'t open yet, so nothing was charged.</p>' : ''}`, button('Write my bid', 'pay')],
+}
+// The three tools after this one, borrowed from their cards.
+const discover = panel => {
+  const cards = [...document.querySelectorAll('.card')], from = cards.findIndex(card => `d-${card.querySelector('button').dataset.open}` === panel.id)
+  panel.querySelector('.next ul').replaceChildren(...[1, 2, 3].map(step => {
+    const card = cards[(from + step) % cards.length], item = document.createElement('li'), go = document.createElement('button'), art = card.querySelector('.art').cloneNode(true)
+    art.querySelector('.wave')?.remove()
+    const [name, text] = [card.querySelector('h3').firstChild.textContent.trim().replace('.', ''), card.querySelector('h3 span').textContent]
+    go.dataset.open = card.querySelector('button').dataset.open
+    go.innerHTML = `<span>${text}</span><b>${name}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></b>`
+    go.prepend(art); item.append(go)
+    return item
+  }))
+}
+const STEP = { fits: 1, compare: 2, price: 3, write: 4 }
+
+const draw = (move = true) => {
+  if (S.page && !['fits', 'price'].includes(S.page) && !S.job) S.page = 'fits'
+  const on = !!S.page
+  $('home').hidden = on; app.hidden = !on; document.body.classList.toggle('in', on)
+  if (!on) { top.innerHTML = logo; bar.hidden = true; trade.value = S.trade; state.value = S.state; return }
+  const [html, buttons] = PAGES[S.page](), n = STEP[S.page]
+  top.innerHTML = `<button class="back" data-back aria-label="Back">${BACK}</button><span class="for">${S.page === 'fits' ? safe([option(trade, S.trade), option(state, S.state)].join(', ')) : S.job ? safe(title(S.job)) : 'Price planner'}</span><span class="steps" role="img" aria-label="Step ${n} of 4">${[1, 2, 3, 4].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`
+  app.innerHTML = html; bar.innerHTML = buttons ?? ''; bar.hidden = !buttons
+  app.classList.remove('go')
+  if (move) { void app.offsetWidth; app.classList.add('go'); scrollTo(0, 0); app.querySelector('h1').focus({ preventScroll: true }) }
+}
+// Each page is a step in the browser's history, so Back works everywhere and keeps what they typed.
+const go = (page, q = 0) => { S.page = page; S.q = q; told = false; keep(); history.pushState({ page, q, job: S.job }, ''); draw() }
+addEventListener('popstate', event => { const at = event.state; S.page = at?.page ?? ''; S.q = at?.q ?? 0; S.job = at?.job ?? S.job; told = false; keep(); draw(); if (!S.page) scrollTo(0, 0) })
+
+const open = async () => {
+  try { await load() } catch { S.page = 'fits'; $('home').hidden = true; app.hidden = false; app.innerHTML = `${h1("We couldn't get the list.")}<p class="lead">Check your connection and try again.</p>`; bar.innerHTML = button('Try again', 'retry') + button('Go back', 'home', 1); bar.hidden = false; return false }
+  return true
+}
+$('start').addEventListener('submit', async event => {
+  event.preventDefault(); S.trade = trade.value; S.state = state.value; S.shown = 5
+  if (await open()) go('fits')
 })
+addEventListener('click', async event => {
+  const at = event.target.closest('button'); if (!at) return
+  const d = at.dataset
+  if (d.open) {
+    at.closest('dialog')?.close()
+    const panel = $(`d-${d.open}`)
+    discover(panel); panel.showModal(); panel.scrollTop = 0
+    return
+  }
+  if ('close' in d) return at.closest('dialog').close()
+  if (d.try) {
+    at.closest('dialog').close()
+    if (d.try === 'price') { S.job = null; return go('price') }
+    $('start').scrollIntoView({ block: 'center' }); return trade.focus({ preventScroll: true })
+  }
+  if ('back' in d) return history.back()
+  if ('more' in d) { const from = S.shown; S.shown += 5; keep(); draw(false); app.querySelectorAll('.rows button')[from]?.focus(); return }
+  if (d.job) { S.job = fits().list.find(job => job.url === d.job); return go('compare') }
+  if (d.say) { S.said[asks(S.job)[S.q].id] = d.say; return go('compare', S.q + 1) }
+  if (d.go === 'retry') { if (await open()) go('fits'); return }
+  if (d.go === 'pay') { told = true; draw(false); app.querySelector('.told').scrollIntoView({ block: 'center' }); return }
+  if (d.go === 'home') return go('')
+  if (d.go) go(d.go)
+})
+// A click beside an open panel closes it.
+for (const panel of document.querySelectorAll('dialog')) panel.addEventListener('click', event => { if (event.target !== panel) return; const box = panel.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) panel.close() })
+addEventListener('input', event => {
+  const at = event.target
+  if (at.dataset.cost) S.costs[at.dataset.cost] = at.value
+  else if (at.id === 'keep') { S.keep = +at.value; $('part').textContent = `${S.keep}%` }
+  else return
+  keep(); $('sum').innerHTML = sum()
+})
+// After a reload, carry on from the same page.
+if (history.state?.page && await open()) { S.page = history.state.page; S.q = history.state.q; S.job = history.state.job ?? S.job; draw() } else { S.page = ''; draw() }

@@ -21,7 +21,6 @@ from trades import STATES, TRADES, listed
 
 HERE = Path(__file__).resolve().parent
 SITE = os.environ.get('SITE_URL', 'https://scoutkit.tools')
-APP = '#kit'  # until the app has a public address
 DAYS = 30
 STALE_DAYS = 6  # longer than any holiday weekend
 STORE = 'https://apify.com/scoutkit/sam-gov-bid-matching'
@@ -192,7 +191,8 @@ def kit_page(kit):
 
 
 def home():
-    return fill({'site': SITE, 'start': APP, 'description': 'ScoutKit finds government contracts that fit your firm, writes the bid with you, and checks it before you send it.'}, HERE / 'home.html')
+    pick = lambda pairs: ''.join(f'<option value="{value}">{escape(name)}</option>' for value, name in pairs)
+    return fill({'site': SITE, 'trades': pick((slug, name) for slug, name, *_ in TRADES), 'states': pick(STATES.items()), 'description': 'Find government contracts that fit your firm, see how you compare, plan your price, and get the whole bid written.'}, HERE / 'home.html')
 
 
 def trade_page(data, slug, name, search):
