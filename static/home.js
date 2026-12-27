@@ -30,17 +30,18 @@ const LOW = new Set('a an and at by for from in of on or the to with'.split(' ')
 // Agencies often type titles in capitals.
 const title = job => /[a-z]/.test(job.title) ? job.title : job.title.replace(/[A-Z][A-Z']*/g, (word, at) => CAPS.has(word) || !/[AEIOUY]/.test(word) ? word : LOW.has(word.toLowerCase()) && at ? word.toLowerCase() : word[0] + word.slice(1).toLowerCase())
 const where = job => option(state, job.state || '-')
+const NEAR = Object.fromEntries('AL FL GA MS TN,AR LA MO MS OK TN TX,AZ CA CO NM NV UT,CA AZ NV OR,CO AZ KS NE NM OK UT WY,CT MA NY RI,DC MD VA,DE MD NJ PA,FL AL GA,GA AL FL NC SC TN,IA IL MN MO NE SD WI,ID MT NV OR UT WA WY,IL IA IN KY MO WI,IN IL KY MI OH,KS CO MO NE OK,KY IL IN MO OH TN VA WV,LA AR MS TX,MA CT NH NY RI VT,MD DC DE PA VA WV,ME NH,MI IN OH WI,MN IA ND SD WI,MO AR IA IL KS KY NE OK TN,MS AL AR LA TN,MT ID ND SD WY,NC GA SC TN VA,ND MN MT SD,NE CO IA KS MO SD WY,NH MA ME VT,NJ DE NY PA,NM AZ CO OK TX UT,NV AZ CA ID OR UT,NY CT MA NJ PA VT,OH IN KY MI PA WV,OK AR CO KS MO NM TX,OR CA ID NV WA,PA DE MD NJ NY OH WV,RI CT MA,SC GA NC,SD IA MN MT ND NE WY,TN AL AR GA KY MO MS NC VA,TX AR LA NM OK,UT AZ CO ID NM NV WY,VA DC KY MD NC TN WV,VT MA NH NY,WA ID OR,WI IA IL MI MN,WV KY MD OH PA VA,WY CO ID MT NE SD UT'.split(',').map(one => [one.slice(0, 2), one.slice(3)]))
 
 const fits = () => {
-  const rank = job => (job.reserved && job.reserved !== 'small business' ? 4 : 0) + (job.state ? 0 : 2) + (enough(job) ? 0 : 1)
+  const rank = job => (job.reserved && job.reserved !== 'small business' ? 4 : 0) + (job.state ? 0 : 2) - (NEAR[S.state]?.includes(job.state || '-') ? 2 : 0) + (enough(job) ? 0 : 1)
   // The Defense Department stays out until we can write those bids.
   const open = [...new Map(Object.entries(jobs).filter(([slug]) => !S.trade || slug === S.trade).flatMap(([, found]) => found)
-    .filter(job => !job.stage && !job.agency.includes('Defense') && new Date(job.due) - Date.now() > 3 * DAY).map(job => [job.url, job])).values()]
+    .filter(job => !job.stage && !job.agency.includes('Defense') && (job.state || job.agency !== 'Department of State') && new Date(job.due) - Date.now() > 3 * DAY).map(job => [job.url, job])).values()]
     .sort((a, b) => rank(a) - rank(b) || new Date(a.due) - new Date(b.due))
   const near = open.filter(job => !S.state || job.state === S.state)
   return { near, list: [...near, ...open.filter(job => !near.includes(job))] }
 }
-const about = job => [job.agency, where(job), `due ${date(job.due)}`].filter(Boolean).join(', ')
+const about = job => [job.agency, where(job) || 'place not listed', `due\u00a0${date(job.due).replaceAll(' ', '\u00a0')}`].filter(Boolean).join(', ')
 const why = job => {
   const name = option(trade, S.trade), word = /^(IT|HVAC)/.test(name) ? name : name.toLowerCase(), place = where(job), good = []
   if (S.trade) good.push(`It's <mark>${safe(word)}</mark> work`)
@@ -56,6 +57,7 @@ const asks = job => [
   job.reserved && job.reserved !== 'small business' && { id: job.reserved, ask: `Is your firm ${GROUP[job.reserved]}?`, more: 'Only those firms can bid on this one.', name: `A firm ${GROUP[job.reserved]}`, no: 'Only those firms can bid on this one.' },
   { id: 'sam', ask: 'Are you signed up on SAM.gov?', more: "It's the government's free sign-up for firms that want to bid.", name: 'Signed up on SAM.gov' },
   job.state && job.state !== S.state && { id: `at-${job.state}`, ask: `Can you do the work in ${where(job)}?`, more: "That's where the listing says the work is.", name: `Able to work in ${where(job)}`, no: `The work is in ${where(job)}.` },
+  !job.state && { id: `at-${job.url}`, ask: 'Can you work where this job is?', more: `The short listing doesn't say where. <a class="link" href="${safe(job.url)}" target="_blank" rel="noopener">Look on SAM.gov</a>`, name: 'Able to work there', no: "The short listing doesn't say where the work is. SAM.gov does." },
   { id: 'past', ask: 'Have you done work like this before?', more: 'Work for private customers counts too.', name: 'Work like this before' },
 ].filter(Boolean)
 
@@ -72,24 +74,26 @@ const compare = job => {
   return { list: list.sort((a, b) => !!a.ok - !!b.ok), stop, head: stop ? "We'd skip this one." : open ? `${open === 1 ? 'One thing' : `${['', '', 'Two', 'Three', 'Four'][open]} things`} to sort out first.` : 'This looks like a good fit.' }
 }
 
-const cost = () => Object.values(S.costs).reduce((sum, value) => sum + (parseFloat(String(value).replace(/[^\d.]/g, '')) || 0), 0)
+const amount = value => { const text = String(value).replace(/[$,\s]/g, ''); return text === '' ? 0 : /^\d+\.?\d*$|^\.\d+$/.test(text) && +text <= 1e8 ? +text : NaN }
+const wrong = () => Object.values(S.costs).some(value => isNaN(amount(value)))
+const cost = () => wrong() ? 0 : Object.values(S.costs).reduce((sum, value) => sum + amount(value), 0)
 const price = () => cost() / (1 - S.keep / 100)
 const h1 = text => `<h1 tabindex="-1">${text}</h1>`
 const button = (text, go, quiet) => `<button class="btn ${quiet ? 'quiet' : ''}" data-go="${go}">${text}</button>`
-const sum = () => cost() ? `<b>${usd(price())}</b><span>You keep <mark>${usd(price() - cost())}</mark> before taxes.</span>` : '<span class="soft">Add a cost to see your price.</span>'
+const sum = () => wrong() ? '<span class="soft">Use plain dollar amounts, like 2,500.</span>' : cost() ? `<b>${usd(price())}</b><span>You keep <mark>${usd(price() - cost())}</mark> before taxes.</span>` : '<span class="soft">Add a cost to see your price.</span>'
 
 const PAGES = {
   fits: () => {
     const { near, list } = fits(), [best, ...rest] = list, spot = option(state, S.state)
     if (!best) return [h1('Nothing open for that today.') + '<p class="lead">New ones come out every work day.</p>', button('Try something else', 'home')]
     const row = job => `<li><button data-job="${safe(job.url)}"><b>${safe(title(job))}</b><span class="soft small">${safe(about(job))}</span></button></li>`
-    return [`${h1(near.length ? "We'd start with this one." : `Nothing open in ${safe(spot)} today.`)}${near.length ? '' : '<p class="lead">This one is somewhere else.</p>'}
+    return [`${h1(near.length ? "We'd start with this one." : `Nothing listed in ${safe(spot)} today.`)}${near.length ? '' : '<p class="lead">This one is somewhere else.</p>'}
       <button class="first" data-job="${safe(best.url)}"><b>${safe(title(best))}</b><span class="soft">${safe(about(best))}</span><span class="why">${why(best)}</span></button>
       ${rest.length ? `<h2>${near.length > 1 ? 'More to look at' : 'In other places'}</h2><ul class="rows">${rest.slice(0, S.shown).map(row).join('')}</ul>${rest.length > S.shown ? '<button class="link" data-more>Show five more</button>' : ''}` : ''}`]
   },
   compare: () => {
     const list = asks(S.job), q = list[S.q]
-    if (q) return [`${h1(q.ask)}<p class="lead">${q.more}</p><div class="three">${[['yes', 'Yes'], ['no', 'Not yet'], ['unsure', 'Not sure']].map(([key, text]) => `<button class="btn quiet" data-say="${key}" aria-pressed="${S.said[q.id] === key}">${text}</button>`).join('')}</div>`]
+    if (q) return [`${h1(q.ask)}<p class="lead">${q.more}</p><div class="three">${[['yes', 'Yes'], ['no', q.id === 'sam' ? 'Not yet' : 'No'], ['unsure', 'Not sure']].map(([key, text]) => `<button class="btn quiet" data-say="${key}" aria-pressed="${S.said[q.id] === key}">${text}</button>`).join('')}</div>`]
     const { list: found, stop, head } = compare(S.job)
     return [`${h1(head)}<p class="lead">Here is how you compare to what they ask for.</p><ul class="side">${found.map(one => `<li class="${one.ok ? '' : 'do'}">${one.ok ? TICK : TODO}<div><b>${safe(one.name)}</b><span class="soft">${safe(one.text)}</span></div></li>`).join('')}</ul>
       <p class="soft small">This is from the short listing. We read every page before writing your bid.</p><p><a class="link" href="${safe(S.job.url)}" target="_blank" rel="noopener">See it on SAM.gov</a></p>`,
@@ -162,6 +166,7 @@ addEventListener('click', async event => {
   if (d.go === 'retry') { if (await open()) go('fits'); return }
   if (d.go === 'pay') { told = true; draw(false); app.querySelector('.told').scrollIntoView({ block: 'center' }); return }
   if (d.go === 'home') return go('')
+  if (d.go === 'write' && !cost()) { app.querySelector('[data-cost]').focus(); $('sum').scrollIntoView({ block: 'center' }); return }
   if (d.go) go(d.go)
 })
 // A click beside an open panel closes it.
